@@ -193,6 +193,10 @@ there are no backups. Two scheduled workflows cover that:
   `backup-files` function, and locks it all with
   [age](https://github.com/FiloSottile/age) before keeping it as a run
   artifact for 90 days (Actions > Back up data > a run > Artifacts).
+- **Scheduled-job history** is kept for 7 days (`prune-cron-history`, daily
+  in the database). pg_cron logs every run and never cleans up, and the
+  10-second offer-expiry job alone added ~2 MB a day toward the free plan's
+  500 MB limit.
 
 Only `secrets/godoctor-backup-key.txt` (git-ignored) can open a backup; keep
 copies of it off this laptop. Secrets: `BACKUP_DB_URL` (the role's sign-in,
