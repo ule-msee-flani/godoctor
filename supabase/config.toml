@@ -423,6 +423,11 @@ verify_jwt = false
 # also refuse the browser's CORS preflight.
 verify_jwt = false
 
+[functions.livekit-token]
+# The app's call screens send the caller's session and the function checks
+# it; the gateway check would also refuse the iPhone browser's CORS preflight.
+verify_jwt = false
+
 [functions.backup-files]
 # Called by the weekly backup workflow with a shared secret, not a user JWT.
 verify_jwt = false

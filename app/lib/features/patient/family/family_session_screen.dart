@@ -11,6 +11,8 @@ import '../../../core/widgets/video_call_panel.dart';
 import '../../../data/models/family.dart';
 import '../../../data/providers/repository_providers.dart';
 import '../../../data/repositories/repository_errors.dart';
+import '../../../services/data_saver.dart';
+import '../../call/call_room.dart';
 
 /// What I (an invited family member) may see about the consultation;
 /// re-checked every few seconds so "join" lights up when the call starts.
@@ -22,8 +24,8 @@ final _infoProvider = FutureProvider.autoDispose
     });
 
 /// A family member's view of a consultation they were invited to: join and
-/// listen in on the (mock) video call, or leave. They see who is on the call
-/// but never the patient's notes or prescriptions.
+/// listen in on the video call (audio only from their side), or leave. They
+/// see who is on the call but never the patient's notes or prescriptions.
 class FamilySessionScreen extends ConsumerStatefulWidget {
   const FamilySessionScreen({super.key, required this.consultationId});
 
@@ -36,6 +38,35 @@ class FamilySessionScreen extends ConsumerStatefulWidget {
 
 class _FamilySessionScreenState extends ConsumerState<FamilySessionScreen> {
   bool _busy = false;
+
+  /// Connected while I'm in the call on this screen.
+  CallRoom? _room;
+  bool _muted = true;
+  bool _speaker = true;
+
+  void _syncRoom(bool inCall) {
+    if (inCall && _room == null) {
+      _room = CallRoom(
+        consultationId: widget.consultationId,
+        otherRole: 'doctor',
+        pass: ref.read(callRepositoryProvider).pass,
+        mic: !_muted,
+        camera: false,
+        speaker: _speaker,
+        canUseCamera: false,
+        lowData: ref.read(dataSaverProvider),
+      )..connect();
+    } else if (!inCall && _room != null) {
+      _room!.dispose();
+      _room = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _room?.dispose();
+    super.dispose();
+  }
 
   Future<void> _respond({required bool join}) async {
     setState(() => _busy = true);
@@ -60,6 +91,12 @@ class _FamilySessionScreenState extends ConsumerState<FamilySessionScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
     final info = ref.watch(_infoProvider(widget.consultationId));
+    // Stay connected through a refresh (or a failed one); leave when I
+    // leave, the invitation goes or the consultation ends.
+    if (info.hasValue) {
+      final now = info.valueOrNull;
+      _syncRoom(now != null && now.myStatus == 'joined' && now.isLive);
+    }
 
     return Scaffold(
       appBar: AppBar(title: const Text('Family session')),
@@ -72,12 +109,34 @@ class _FamilySessionScreenState extends ConsumerState<FamilySessionScreen> {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [
             if (i.myStatus == 'joined' && i.isLive) ...[
-              VideoCallPanel(
-                otherPartyName: i.doctorName ?? 'Doctor',
-                otherPartyRole: '${i.specialty} · with ${i.patientName}',
-                startedAt: i.startedAt,
-                height: 300,
-                onEndCall: _busy ? null : () => _respond(join: false),
+              CallRoomBuilder(
+                room: _room,
+                builder: (context, room) => VideoCallPanel(
+                  otherPartyName: i.doctorName ?? 'Doctor',
+                  otherPartyRole: '${i.specialty} · with ${i.patientName}',
+                  startedAt: i.startedAt,
+                  height: 300,
+                  remoteCameraOff: room?.otherCameraOff ?? false,
+                  remoteVideo: room?.otherVideoView(),
+                  live: room?.isLive ?? false,
+                  connection: callLinkNotice(
+                    room,
+                    i.doctorName ?? 'the doctor',
+                  ),
+                  showCamera: false,
+                  cameraOff: true,
+                  muted: _muted,
+                  onToggleMute: () {
+                    setState(() => _muted = !_muted);
+                    _room?.apply(mic: !_muted);
+                  },
+                  speakerOn: _speaker,
+                  onToggleSpeaker: () {
+                    setState(() => _speaker = !_speaker);
+                    _room?.apply(speaker: _speaker);
+                  },
+                  onEndCall: _busy ? null : () => _respond(join: false),
+                ),
               ),
               const SizedBox(height: 16),
               Row(

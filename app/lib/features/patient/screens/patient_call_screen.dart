@@ -17,6 +17,7 @@ import '../../../data/providers/auth_providers.dart';
 import '../../../data/providers/prescription_providers.dart';
 import '../../../services/data_saver.dart';
 import '../../call/active_call.dart';
+import '../../call/call_room.dart';
 import '../../call/call_stage.dart';
 import '../../medications/dose_reminder_sheet.dart';
 import '../../prescription/digital_prescription.dart';
@@ -233,6 +234,8 @@ class _PatientCallScreenState extends ConsumerState<PatientCallScreen> {
     final patient = ref.watch(currentPatientProfileProvider).value;
     final call = ref.watch(activeCallProvider);
     final mine = call?.consultationId == _id ? call : null;
+    final liveRoom = ref.watch(callRoomProvider);
+    final room = liveRoom?.consultationId == _id ? liveRoom : null;
 
     final ended = consultation?.status == ConsultationStatus.completed;
     // A prescription means the doctor is clearly there, even if the
@@ -394,41 +397,50 @@ class _PatientCallScreenState extends ConsumerState<PatientCallScreen> {
                   required panelOpen,
                   required togglePanel,
                   required topInset,
-                }) => VideoCallPanel(
-                  otherPartyName: doctorName,
-                  otherPartyRole: consultation.specialtyRequested,
-                  startedAt: consultation.startedAt,
-                  listeners: listeners,
-                  remoteCameraOff: !doctorVideo,
-                  otherPhotoUrl: doctorPhoto,
-                  selfPhotoUrl: myPhoto,
-                  startWithCameraOff: cameraOff,
-                  radius: 0,
-                  topInset: topInset,
-                  onBack: _minimize,
-                  muted: mine?.muted,
-                  onToggleMute: mine == null ? null : _calls.toggleMute,
-                  cameraOff: mine?.cameraOff,
-                  onCameraChanged: mine == null
-                      ? null
-                      : (off) {
-                          setState(() => _myCameraOff = off);
-                          _calls.setCameraOff(off);
-                        },
-                  speakerOn: mine?.speakerOn,
-                  onToggleSpeaker: mine == null ? null : _calls.toggleSpeaker,
-                  onPanel: togglePanel,
-                  panelOpen: panelOpen,
-                  panelBadge: unseen > 0,
-                  notice: _justJoined
-                      ? _JoinedPill(doctorName: doctorName)
-                      : _rxNotice
-                      ? _PrescriptionNotice(
-                          doctorName: doctorName,
-                          onView: () => _stage.currentState?.open(),
-                        )
-                      : null,
-                  onEndCall: () => _leave(context, waiting: false),
+                }) => CallRoomBuilder(
+                  room: room,
+                  builder: (context, room) => VideoCallPanel(
+                    otherPartyName: doctorName,
+                    otherPartyRole: consultation.specialtyRequested,
+                    startedAt: consultation.startedAt,
+                    listeners: listeners,
+                    remoteCameraOff: room != null && room.isLive
+                        ? room.otherCameraOff
+                        : !doctorVideo,
+                    remoteVideo: room?.otherVideoView(),
+                    selfVideo: room?.selfVideoView(),
+                    live: room?.isLive ?? false,
+                    connection: callLinkNotice(room, doctorName),
+                    otherPhotoUrl: doctorPhoto,
+                    selfPhotoUrl: myPhoto,
+                    startWithCameraOff: cameraOff,
+                    radius: 0,
+                    topInset: topInset,
+                    onBack: _minimize,
+                    muted: mine?.muted,
+                    onToggleMute: mine == null ? null : _calls.toggleMute,
+                    cameraOff: mine?.cameraOff,
+                    onCameraChanged: mine == null
+                        ? null
+                        : (off) {
+                            setState(() => _myCameraOff = off);
+                            _calls.setCameraOff(off);
+                          },
+                    speakerOn: mine?.speakerOn,
+                    onToggleSpeaker: mine == null ? null : _calls.toggleSpeaker,
+                    onPanel: togglePanel,
+                    panelOpen: panelOpen,
+                    panelBadge: unseen > 0,
+                    notice: _justJoined
+                        ? _JoinedPill(doctorName: doctorName)
+                        : _rxNotice
+                        ? _PrescriptionNotice(
+                            doctorName: doctorName,
+                            onView: () => _stage.currentState?.open(),
+                          )
+                        : null,
+                    onEndCall: () => _leave(context, waiting: false),
+                  ),
                 ),
             panel: ListView(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),

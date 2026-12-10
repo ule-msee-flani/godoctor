@@ -109,6 +109,7 @@ Future<void> _render(
         authRepositoryProvider.overrideWithValue(FakeAuth()),
         profileRepositoryProvider.overrideWithValue(profiles ?? _Profiles()),
         familyRepositoryProvider.overrideWithValue(family ?? FakeFamily()),
+        callRepositoryProvider.overrideWithValue(FakeCalls()),
         billingRepositoryProvider.overrideWithValue(billing ?? FakeBilling()),
         supportRepositoryProvider.overrideWithValue(support ?? FakeSupport()),
         consultationRepositoryProvider.overrideWithValue(_Consultations()),

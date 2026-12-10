@@ -2,6 +2,8 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        // LiveKit's Android audio routing (audioswitch) is published here.
+        maven { url = uri("https://jitpack.io") }
     }
 }
 

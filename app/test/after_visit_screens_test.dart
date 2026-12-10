@@ -256,6 +256,7 @@ Future<void> _render(
         orderRepositoryProvider.overrideWithValue(_Orders()),
         medicationRepositoryProvider.overrideWithValue(_Medications()),
         familyRepositoryProvider.overrideWithValue(FakeFamily()),
+        callRepositoryProvider.overrideWithValue(FakeCalls()),
       ],
       child: router == null
           ? MaterialApp(theme: AppTheme.patientTheme, home: screen)

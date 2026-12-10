@@ -11,6 +11,7 @@ import '../../data/models/enums.dart';
 import '../../data/providers/appointment_providers.dart';
 import '../patient/screens/patient_call_screen.dart' show showVisitEnded;
 import 'active_call.dart';
+import 'call_room.dart';
 
 /// The call carrying on over the rest of the app: a floating window that can
 /// be dragged anywhere (it settles against the nearest side), tapped to go
@@ -59,6 +60,8 @@ class _CallOverlayState extends ConsumerState<CallOverlay> {
   @override
   Widget build(BuildContext context) {
     final call = ref.watch(activeCallProvider);
+    // The live connection lives as long as the call, wherever it shows.
+    final room = ref.watch(callRoomProvider);
     if (call != null) {
       ref.listen(appointmentProvider(call.consultationId), (prev, next) {
         final c = next.valueOrNull;
@@ -88,14 +91,14 @@ class _CallOverlayState extends ConsumerState<CallOverlay> {
           LayoutBuilder(
             builder: (context, c) => Stack(
               fit: StackFit.expand,
-              children: [_placed(call, c.biggest)],
+              children: [_placed(call, room, c.biggest)],
             ),
           ),
       ],
     );
   }
 
-  Widget _placed(ActiveCall call, Size screen) {
+  Widget _placed(ActiveCall call, CallRoom? room, Size screen) {
     final pad = MediaQuery.paddingOf(context);
     final minTop = pad.top + 8;
     // Clear of the floating tab bar.
@@ -165,6 +168,7 @@ class _CallOverlayState extends ConsumerState<CallOverlay> {
         },
         child: _FloatingWindow(
           call: call,
+          room: room?.consultationId == call.consultationId ? room : null,
           onLeft: _onLeft,
           onTuck: () {
             HapticFeedback.lightImpact();
@@ -180,12 +184,14 @@ class _CallOverlayState extends ConsumerState<CallOverlay> {
 class _FloatingWindow extends StatelessWidget {
   const _FloatingWindow({
     required this.call,
+    required this.room,
     required this.onLeft,
     required this.onTuck,
     required this.onMute,
   });
 
   final ActiveCall call;
+  final CallRoom? room;
   final bool onLeft;
   final VoidCallback onTuck;
   final VoidCallback onMute;
@@ -210,11 +216,17 @@ class _FloatingWindow extends StatelessWidget {
           children: [
             Opacity(
               opacity: waiting ? 0.55 : 1,
-              child: CallRemoteTile(
-                name: call.otherName,
-                photoUrl: call.otherPhotoUrl,
-                cameraOff: call.remoteCameraOff,
-                avatar: 24,
+              child: CallRoomBuilder(
+                room: room,
+                builder: (context, room) => CallRemoteTile(
+                  name: call.otherName,
+                  photoUrl: call.otherPhotoUrl,
+                  cameraOff: room != null && room.isLive
+                      ? room.otherCameraOff
+                      : call.remoteCameraOff,
+                  avatar: 24,
+                  video: room?.otherVideoView(),
+                ),
               ),
             ),
             // Top: timer (or "Waiting") and the tuck-away arrow.

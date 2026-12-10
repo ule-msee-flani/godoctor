@@ -5,6 +5,7 @@ import 'package:godoctor_app/data/models/family.dart';
 import 'package:godoctor_app/data/models/support.dart';
 import 'package:godoctor_app/data/repositories/auth_repository.dart';
 import 'package:godoctor_app/data/repositories/billing_repository.dart';
+import 'package:godoctor_app/data/repositories/call_repository.dart';
 import 'package:godoctor_app/data/repositories/family_repository.dart';
 import 'package:godoctor_app/data/repositories/support_repository.dart';
 import 'package:godoctor_app/services/geocoding.dart';
@@ -32,6 +33,18 @@ class FakeAuth extends AuthRepository {
   @override
   Future<void> changePassword(String newPassword) async =>
       changedPassword = newPassword;
+}
+
+/// Video calling not set up on the server: the call screens keep their
+/// preview look and nothing goes to the network.
+class FakeCalls extends CallRepository {
+  final asked = <String>[];
+
+  @override
+  Future<CallPass?> pass(String consultationId) async {
+    asked.add(consultationId);
+    return null;
+  }
 }
 
 class FakeFamily extends FamilyRepository {

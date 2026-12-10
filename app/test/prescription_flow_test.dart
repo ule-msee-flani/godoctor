@@ -187,6 +187,7 @@ Future<void> _render(
         doctorDirectoryRepositoryProvider.overrideWithValue(_Directory()),
         consultationRepositoryProvider.overrideWithValue(_Consultations()),
         familyRepositoryProvider.overrideWithValue(FakeFamily()),
+        callRepositoryProvider.overrideWithValue(FakeCalls()),
         orderRepositoryProvider.overrideWithValue(orders ?? _Orders()),
       ],
       child: MaterialApp(theme: AppTheme.patientTheme, home: screen),

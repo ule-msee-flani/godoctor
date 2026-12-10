@@ -7,15 +7,13 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../theme/app_colors.dart';
 import 'motion.dart';
 
-/// The video call surface. For now this is a MOCK: it looks and behaves like
-/// a live call (the other person full screen, your own self-view, a running
-/// timer, the call buttons) but no camera or network is used.
+/// The video call surface: the other person full screen, your own
+/// self-view, a running timer and the call buttons.
 ///
-/// Deliberately kept as its own isolated widget (per spec: "keep the video
-/// call area... as a distinct component/panel so a video SDK can be dropped
-/// in later without restructuring the surrounding UI"). When Agora/Daily.co
-/// is wired up, swap [CallRemoteTile] and the self-view for the SDK's
-/// remote/local video views and keep this constructor.
+/// It knows nothing about the video SDK: the call screens hand it the
+/// videos ([remoteVideo], [selfVideo]) and a line about the connection.
+/// Without them (video calling not set up yet) it shows the photos, as a
+/// preview, with a small "Demo" label.
 class VideoCallPanel extends StatefulWidget {
   const VideoCallPanel({
     super.key,
@@ -43,6 +41,11 @@ class VideoCallPanel extends StatefulWidget {
     this.panelOpen = false,
     this.panelBadge = false,
     this.notice,
+    this.remoteVideo,
+    this.selfVideo,
+    this.live = false,
+    this.connection,
+    this.showCamera = true,
   });
 
   final String otherPartyName;
@@ -105,6 +108,21 @@ class VideoCallPanel extends StatefulWidget {
   /// A short message over the video, above the timer.
   final Widget? notice;
 
+  /// The other person's live video, filling the tile (else their photo).
+  final Widget? remoteVideo;
+
+  /// My own camera for the self-view (else my photo).
+  final Widget? selfVideo;
+
+  /// Connected to a real call: no "Demo" label.
+  final bool live;
+
+  /// A line about the connection ("Connecting…"), above [notice].
+  final Widget? connection;
+
+  /// Family members only listen in: no camera button.
+  final bool showCamera;
+
   @override
   State<VideoCallPanel> createState() => _VideoCallPanelState();
 }
@@ -134,6 +152,7 @@ class _VideoCallPanelState extends State<VideoCallPanel> {
                 photoUrl: widget.otherPhotoUrl,
                 cameraOff: widget.remoteCameraOff,
                 avatar: small ? 30 : 44,
+                video: widget.remoteVideo,
               ),
               // Top: back, who you're talking to.
               Positioned(
@@ -205,6 +224,7 @@ class _VideoCallPanelState extends State<VideoCallPanel> {
                   cameraOff: cameraOff,
                   small: small,
                   photoUrl: widget.selfPhotoUrl,
+                  video: widget.selfVideo,
                 ),
               ),
               // Bottom: a notice, the timer, the buttons.
@@ -215,11 +235,15 @@ class _VideoCallPanelState extends State<VideoCallPanel> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (widget.connection != null) ...[
+                      widget.connection!,
+                      const SizedBox(height: 10),
+                    ],
                     if (widget.notice != null) ...[
                       widget.notice!,
                       const SizedBox(height: 10),
                     ],
-                    _TimerPill(startedAt: widget.startedAt),
+                    _TimerPill(startedAt: widget.startedAt, demo: !widget.live),
                     SizedBox(height: small ? 10 : 16),
                     FittedBox(
                       fit: BoxFit.scaleDown,
@@ -241,24 +265,25 @@ class _VideoCallPanelState extends State<VideoCallPanel> {
                               }
                             },
                           ),
-                          _CallButton(
-                            icon: cameraOff
-                                ? LucideIcons.videoOff
-                                : LucideIcons.video,
-                            tooltip: cameraOff
-                                ? 'Turn camera on'
-                                : 'Turn camera off',
-                            active: cameraOff,
-                            size: button,
-                            onTap: () {
-                              final next = !cameraOff;
-                              if (widget.onCameraChanged != null) {
-                                widget.onCameraChanged!(next);
-                              } else {
-                                setState(() => _cameraOff = next);
-                              }
-                            },
-                          ),
+                          if (widget.showCamera)
+                            _CallButton(
+                              icon: cameraOff
+                                  ? LucideIcons.videoOff
+                                  : LucideIcons.video,
+                              tooltip: cameraOff
+                                  ? 'Turn camera on'
+                                  : 'Turn camera off',
+                              active: cameraOff,
+                              size: button,
+                              onTap: () {
+                                final next = !cameraOff;
+                                if (widget.onCameraChanged != null) {
+                                  widget.onCameraChanged!(next);
+                                } else {
+                                  setState(() => _cameraOff = next);
+                                }
+                              },
+                            ),
                           _CallButton(
                             icon: muted ? LucideIcons.micOff : LucideIcons.mic,
                             tooltip: muted ? 'Unmute' : 'Mute',
@@ -314,8 +339,8 @@ class _VideoCallPanelState extends State<VideoCallPanel> {
   }
 }
 
-/// The other person: their video (for now their photo) filling the tile,
-/// or their initials breathing gently when there's no picture.
+/// The other person: their video (or their photo) filling the tile, or
+/// their initials breathing gently when there's no picture.
 class CallRemoteTile extends StatefulWidget {
   const CallRemoteTile({
     super.key,
@@ -323,12 +348,16 @@ class CallRemoteTile extends StatefulWidget {
     this.photoUrl,
     this.cameraOff = false,
     this.avatar = 40,
+    this.video,
   });
 
   final String name;
   final String? photoUrl;
   final bool cameraOff;
   final double avatar;
+
+  /// Their live video; replaces the photo while their camera is on.
+  final Widget? video;
 
   @override
   State<CallRemoteTile> createState() => _CallRemoteTileState();
@@ -352,16 +381,20 @@ class _CallRemoteTileState extends State<CallRemoteTile>
   @override
   Widget build(BuildContext context) {
     final photo = widget.photoUrl;
-    if (photo != null && !widget.cameraOff) {
+    final video = widget.video;
+    if ((video != null || photo != null) && !widget.cameraOff) {
       return Stack(
         fit: StackFit.expand,
         children: [
-          Image.network(
-            photo,
-            fit: BoxFit.cover,
-            alignment: const Alignment(0, -0.35),
-            errorBuilder: (_, _, _) => _initialsTile(),
-          ),
+          if (video != null)
+            ColoredBox(color: const Color(0xFF0B1730), child: video)
+          else
+            Image.network(
+              photo!,
+              fit: BoxFit.cover,
+              alignment: const Alignment(0, -0.35),
+              errorBuilder: (_, _, _) => _initialsTile(),
+            ),
           // Darker at the top and bottom so the name and buttons read.
           const DecoratedBox(
             decoration: BoxDecoration(
@@ -501,9 +534,12 @@ class _CallTimerState extends State<CallTimer> {
 }
 
 class _TimerPill extends StatelessWidget {
-  const _TimerPill({this.startedAt});
+  const _TimerPill({this.startedAt, this.demo = true});
 
   final DateTime? startedAt;
+
+  /// Not a real call yet (video calling not set up): say so.
+  final bool demo;
 
   @override
   Widget build(BuildContext context) {
@@ -527,8 +563,7 @@ class _TimerPill extends StatelessWidget {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              const SizedBox(width: 8),
-              const _MockLabel(),
+              if (demo) ...[const SizedBox(width: 8), const _MockLabel()],
             ],
           ),
         ),
@@ -589,11 +624,13 @@ class _SelfView extends StatelessWidget {
     required this.cameraOff,
     required this.small,
     this.photoUrl,
+    this.video,
   });
 
   final bool cameraOff;
   final bool small;
   final String? photoUrl;
+  final Widget? video;
 
   @override
   Widget build(BuildContext context) {
@@ -618,13 +655,16 @@ class _SelfView extends StatelessWidget {
         ),
         boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 12)],
       ),
-      child: cameraOff || photoUrl == null
+      child: cameraOff
           ? icon
-          : Image.network(
-              photoUrl!,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => icon,
-            ),
+          : video ??
+                (photoUrl == null
+                    ? icon
+                    : Image.network(
+                        photoUrl!,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => icon,
+                      )),
     );
   }
 }

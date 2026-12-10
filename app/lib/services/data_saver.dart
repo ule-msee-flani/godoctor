@@ -34,11 +34,11 @@ class DataSaver extends StateNotifier<bool> {
 }
 
 /// Rough mobile data used by a consultation, for the waiting room hint.
-/// Video at the low bitrate we'll use is about 1.5 MB a minute; audio only
-/// about 0.3 MB.
+/// Each camera is capped at 200 kbps (CallRoom): with its voice and the
+/// network's overhead about 1.8 MB a minute; a voice alone about 0.25 MB.
 String estimateCallData({required bool myVideo, required bool theirVideo}) {
   const minutes = 10;
-  final perMinute = (myVideo ? 0.75 : 0.15) + (theirVideo ? 0.75 : 0.15);
+  final perMinute = (myVideo ? 1.8 : 0.25) + (theirVideo ? 1.8 : 0.25);
   final mb = (perMinute * minutes).round();
   return 'About $mb MB for 10 minutes';
 }

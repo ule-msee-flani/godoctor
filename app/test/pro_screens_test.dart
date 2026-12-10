@@ -439,6 +439,7 @@ Future<void> _render(
         doctorDirectoryRepositoryProvider.overrideWithValue(_Directory()),
         authRepositoryProvider.overrideWithValue(FakeAuth()),
         familyRepositoryProvider.overrideWithValue(FakeFamily()),
+        callRepositoryProvider.overrideWithValue(FakeCalls()),
         supportRepositoryProvider.overrideWithValue(FakeSupport()),
       ],
       child: MaterialApp(

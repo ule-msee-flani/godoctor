@@ -19,6 +19,7 @@ import '../widgets/voice_note_player.dart';
 import '../../patient_card/patient_card_sheet.dart';
 import 'package:flutter/services.dart';
 import '../../call/active_call.dart';
+import '../../call/call_room.dart';
 import '../../call/call_stage.dart';
 
 final _consultationDetailProvider = FutureProvider.autoDispose
@@ -222,6 +223,10 @@ class _DoctorCallScreenState extends ConsumerState<DoctorCallScreen>
     final doctor = ref.watch(currentDoctorProfileProvider).valueOrNull;
     final call = ref.watch(activeCallProvider);
     final mine = call?.consultationId == widget.consultationId ? call : null;
+    final liveRoom = ref.watch(callRoomProvider);
+    final room = liveRoom?.consultationId == widget.consultationId
+        ? liveRoom
+        : null;
 
     final detail = detailAsync.valueOrNull;
     final consultation = detail?.consultation;
@@ -308,25 +313,33 @@ class _DoctorCallScreenState extends ConsumerState<DoctorCallScreen>
       double radius = 26,
       bool? panelOpen,
       VoidCallback? togglePanel,
-    }) => VideoCallPanel(
-      otherPartyName: patientName,
-      otherPartyRole: 'Patient',
-      listeners: listeners,
-      startedAt: consultation.startedAt,
-      startWithCameraOff: myCameraOff,
-      selfPhotoUrl: myPhoto,
-      radius: radius,
-      topInset: topInset,
-      onBack: _minimize,
-      muted: mine?.muted,
-      onToggleMute: mine == null ? null : _calls.toggleMute,
-      cameraOff: mine?.cameraOff,
-      onCameraChanged: mine == null ? null : _calls.setCameraOff,
-      speakerOn: mine?.speakerOn,
-      onToggleSpeaker: mine == null ? null : _calls.toggleSpeaker,
-      onPanel: togglePanel,
-      panelOpen: panelOpen ?? false,
-      onEndCall: _finishing ? null : _endConsultation,
+    }) => CallRoomBuilder(
+      room: room,
+      builder: (context, room) => VideoCallPanel(
+        otherPartyName: patientName,
+        otherPartyRole: 'Patient',
+        listeners: listeners,
+        remoteCameraOff: room?.otherCameraOff ?? false,
+        remoteVideo: room?.otherVideoView(),
+        selfVideo: room?.selfVideoView(),
+        live: room?.isLive ?? false,
+        connection: callLinkNotice(room, patientName),
+        startedAt: consultation.startedAt,
+        startWithCameraOff: myCameraOff,
+        selfPhotoUrl: myPhoto,
+        radius: radius,
+        topInset: topInset,
+        onBack: _minimize,
+        muted: mine?.muted,
+        onToggleMute: mine == null ? null : _calls.toggleMute,
+        cameraOff: mine?.cameraOff,
+        onCameraChanged: mine == null ? null : _calls.setCameraOff,
+        speakerOn: mine?.speakerOn,
+        onToggleSpeaker: mine == null ? null : _calls.toggleSpeaker,
+        onPanel: togglePanel,
+        panelOpen: panelOpen ?? false,
+        onEndCall: _finishing ? null : _endConsultation,
+      ),
     );
 
     return PopScope(
