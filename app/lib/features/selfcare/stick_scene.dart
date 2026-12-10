@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
@@ -279,9 +280,11 @@ enum _P {
   legFF,
   // Her face. smile: -1 frown .. 1 grin; faceShift: 1 facing right .. 0
   // facing us; eyes: 1 open .. 0 closed; joy: eyes squeezed shut with
-  // happiness.
+  // happiness; headTurn: her head turned further on its own (+ towards
+  // her front, - away), in radians.
   smile,
   faceShift,
+  headTurn,
   eyes,
   eyesWide,
   joy,
@@ -701,6 +704,7 @@ class _Stage {
           _P.legFU: -0.1 + 0.05 * w,
           _P.headTilt: -0.04 * w + 0.18 * shrug,
           _P.faceShift: 0.2,
+          _P.headTurn: 0.4 * _wave(sec - 0.4, 4) * (1 - shrug),
           _P.smile: 0.3 + 0.1 * shrug,
           _P.eyesWide: 0.5 * shrug,
           _P.lookX: 0.5 * w - 0.6 * shrug,
@@ -790,6 +794,7 @@ class _Stage {
           _P.smile: -0.55,
           _P.eyesWide: 1,
           _P.lookX: _wave(sec, 0.8) > 0 ? 0.9 : -0.9,
+          _P.headTurn: 0.3 * (3 * _wave(sec - 0.05, 0.8)).clamp(-1.0, 1.0),
           _P.lookY: -0.2,
           _P.scribble: 1,
           _P.sweat: 1,
@@ -1277,6 +1282,7 @@ class _Stage {
     if (k > 0.25 && k < 0.62) set(_P.joy, 1);
     set(_P.eyes, lerpDouble(get(_P.eyes), 1, e)!);
     set(_P.faceShift, lerpDouble(get(_P.faceShift), 0, 0.6 * e)!);
+    set(_P.headTurn, get(_P.headTurn) * (1 - e));
     set(_P.lookX, lerpDouble(get(_P.lookX), 0, e)!);
     set(_P.lookY, lerpDouble(get(_P.lookY), 0, e)!);
     set(_P.brow, get(_P.brow) * (1 - e));
@@ -1342,16 +1348,6 @@ class _ScenePainter extends CustomPainter {
       Offset.zero & size,
       const Radius.circular(22),
     );
-    // A soft sky: lighter at the top.
-    canvas.drawRRect(
-      frame,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color.lerp(s.bg, AppColors.white, 0.55)!, s.bg],
-        ).createShader(Offset.zero & size),
-    );
     final scale = math.min(
       size.width / _board.width,
       size.height / _board.height,
@@ -1361,11 +1357,25 @@ class _ScenePainter extends CustomPainter {
     _left = -dx / scale;
     _right = (size.width - dx) / scale;
     _bottom = (size.height - dy) / scale;
+    final top = -dy / scale;
+    // The camera sways gently round her, once a loop.
+    _cam = 2.6 * math.sin(2 * math.pi * sec / 4);
     canvas
       ..save()
       ..clipRRect(frame)
       ..translate(dx, dy)
-      ..scale(scale);
+      ..scale(scale)
+      // The sky: the scene's own colour overhead, paling to a hazy glow
+      // down at the horizon.
+      ..drawRect(
+        Rect.fromLTRB(_left - 4, top - 4, _right + 4, _bottom + 4),
+        Paint()
+          ..shader = ui.Gradient.linear(
+            Offset(0, top),
+            const Offset(0, _horizon),
+            [s.bg, Color.lerp(s.bg, AppColors.white, 0.5)!],
+          ),
+      );
     // The ground shakes when she stomps.
     final shake = s[_P.shake];
     if (shake > 0.02) {
@@ -1375,21 +1385,32 @@ class _ScenePainter extends CustomPainter {
       );
     }
 
+    // Far to near: the world behind her, her, then what's in front of her.
     final indoor = s[_P.bed].clamp(0.0, 1.0);
-    _sun(canvas);
-    _window(canvas, indoor);
-    _night(canvas);
+    final out = 1 - indoor;
+    _faded(canvas, out, () {
+      _sun(canvas);
+      _night(canvas);
+      _farClouds(canvas);
+      _birds(canvas);
+      _land(canvas);
+      _life(canvas, front: false);
+    });
+    _faded(canvas, indoor, () => _room(canvas));
     _cloud(canvas);
-    _hills(canvas, 1 - indoor);
     _lamp(canvas);
     _tide(canvas);
-    _floor(canvas, indoor);
-    _groundLine(canvas);
-    _grass(canvas, 1 - indoor);
+    _tree(canvas);
     _bench(canvas);
     _bed(canvas);
-    _rain(canvas);
+    _rain(canvas, front: false);
     final g = _girl(canvas);
+    _rain(canvas, front: true);
+    _faded(canvas, out, () {
+      _nearGrass(canvas);
+      _life(canvas, front: true);
+    });
+    _faded(canvas, indoor, () => _plant(canvas));
     _motes(canvas);
     _thoughts(canvas, g.head);
     _feelings(canvas, g.head);
@@ -1407,111 +1428,537 @@ class _ScenePainter extends CustomPainter {
   }
 
   // -------------------------------------------------------------------------
-  // Sky and room
+  // Light and depth
+  // -------------------------------------------------------------------------
+
+  // The world is lit from the top left (the sun, or the room's light), with
+  // cool sky light catching the far edges of things, the way animated films
+  // light them. Shade leans warm purple rather than grey, and far things
+  // fade into the haze of the sky. The camera sways slowly round her, so
+  // what's behind her slides one way and what's in front of her the other.
+
+  static const _toLight = Offset(-0.6, -0.8);
+  static const _shadeTint = Color(0xFF3B2150);
+  static const _rimTint = Color(0xFFCFE2FF);
+  static const _leaf = Color(0xFF5DB37E);
+
+  /// Where the land meets the sky: about level with her chest.
+  static const _horizon = 112.0;
+
+  /// Indoors, where the floor meets the wall.
+  static const _wallFoot = 124.0;
+
+  /// How far the camera has swayed, in board units at the horizon.
+  double _cam = 0;
+
+  static Color _lit(Color c, [double k = 0.25]) =>
+      Color.lerp(c, AppColors.white, k)!;
+
+  static Color _dark(Color c, [double k = 0.38]) =>
+      Color.lerp(c, _shadeTint, k)!;
+
+  static MaskFilter _soft(double sigma) =>
+      MaskFilter.blur(BlurStyle.normal, sigma);
+
+  /// [c] faded towards the sky, as it looks [z] times as far away as her.
+  Color _haze(Color c, double z) => Color.lerp(
+    c,
+    Color.lerp(s.bg, AppColors.white, 0.4),
+    0.85 * (1 - 1 / z).clamp(0.0, 1.0),
+  )!;
+
+  /// How far something [z] times as far away as her slides as the camera
+  /// sways (she stays put).
+  double _par(double z) => _cam * (1 - 1 / z);
+
+  /// The ground's height on the board, [z] times as far away as her.
+  static double _yAt(double z) => _horizon + (_ground + 1 - _horizon) / z;
+
+  /// Where lines running straight back from us meet.
+  Offset get _vanish => Offset(120 + _cam, _horizon);
+
+  /// The board point for [x], [y] (as they'd be beside her) moved [z] times
+  /// as far away.
+  Offset _at(double x, double y, double z) =>
+      Offset(120 + (x - 120) / z + _par(z), _horizon + (y - _horizon) / z);
+
+  /// How far the ground has gone by at depth [z] while she walks, for a
+  /// row of things [gap] apart whose look repeats every [m] of them: a whole
+  /// number of repeats every four seconds, so the loop joins up.
+  double _scroll(double z, double gap, [int m = 1]) {
+    if (s[_P.stride] <= 0.01) return 0;
+    final k = (70 / z * 4 / (gap * m)).round() * m;
+    return sec / 4 * k * gap;
+  }
+
+  /// Calls [draw] at the board x of each of a row of things [gap] apart at
+  /// depth [z]; the number given with it tells them apart (it repeats every
+  /// [m]).
+  void _row(double z, double gap, int m, void Function(double x, int i) draw) {
+    final shift = _scroll(z, gap, m) - _par(z);
+    for (var i = ((_left - 30 + shift) / gap).floor(); ; i++) {
+      final x = i * gap - shift;
+      if (x > _right + 30) break;
+      draw(x, i % m);
+    }
+  }
+
+  /// The wind at board x [x]: a slow sway with gusts running through it.
+  double _wind(double x) =>
+      0.7 * math.sin(math.pi * sec + x * 0.045) +
+      0.3 * math.sin(2 * math.pi * sec + x * 0.11);
+
+  /// Draws [draw] faded to [a], skipping it when it can't be seen.
+  void _faded(Canvas canvas, double a, void Function() draw) {
+    if (a <= 0.01) return;
+    if (a >= 0.99) {
+      draw();
+      return;
+    }
+    canvas.saveLayer(null, Paint()..color = Color.fromRGBO(0, 0, 0, a));
+    draw();
+    canvas.restore();
+  }
+
+  /// Fills [shape] as a soft rounded solid: brightest towards the light,
+  /// through [base], to a warm shade on the far side, with a thin rim of
+  /// sky light round the far edge and, given [gloss], a soft shine.
+  void _solid(
+    Canvas canvas,
+    Path shape,
+    Color base, {
+    double alpha = 1,
+    double rim = 1,
+    double gloss = 0,
+  }) {
+    final b = shape.getBounds();
+    final size = math.max(b.width, b.height);
+    final paint = Paint()
+      ..shader = ui.Gradient.radial(
+        b.topLeft + Offset(0.34 * b.width, 0.3 * b.height),
+        1.05 * size,
+        [
+          _lit(base, 0.22).withValues(alpha: alpha),
+          base.withValues(alpha: alpha),
+          _dark(base, 0.42).withValues(alpha: alpha),
+        ],
+        const [0, 0.42, 1],
+      );
+    if (rim <= 0 || alpha < 0.99) {
+      canvas.drawPath(shape, paint);
+      return;
+    }
+    final edge = (0.045 * size).clamp(0.4, 1.1);
+    canvas
+      ..save()
+      ..clipPath(shape)
+      ..drawPath(
+        shape,
+        _fill(Color.lerp(_dark(base, 0.3), _rimTint, 0.45 * rim)!),
+      )
+      ..drawPath(shape.shift(Offset(-edge, -0.6 * edge)), paint);
+    if (gloss > 0) {
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: b.topLeft + Offset(0.33 * b.width, 0.24 * b.height),
+          width: 0.36 * b.width,
+          height: 0.2 * b.height,
+        ),
+        Paint()
+          ..color = AppColors.white.withValues(alpha: gloss)
+          ..maskFilter = _soft(0.06 * size),
+      );
+    }
+    canvas.restore();
+  }
+
+  /// Strokes [path], running along [along], as a soft round tube [w] wide
+  /// (an arm or a leg): shaded on the side away from the light, lit on the
+  /// side towards it, with a thread of sky light along the shaded edge.
+  /// Each band sits inside the one before, so none spill over. [butt]: cut
+  /// square at the ends (a band round a sleeve or a sock top), not rounded.
+  void _tube(
+    Canvas canvas,
+    Path path,
+    double w,
+    Color base,
+    Offset along, {
+    bool butt = false,
+  }) {
+    final len = along.distance;
+    var n = len < 0.01 ? _toLight : Offset(-along.dy, along.dx) / len;
+    if (n.dx * _toLight.dx + n.dy * _toLight.dy < 0) n = -n;
+    Paint band(Color c, double k) =>
+        _line(c, k * w)..strokeCap = butt ? StrokeCap.butt : StrokeCap.round;
+    canvas
+      ..drawPath(path, band(_dark(base, 0.38), 1))
+      ..drawPath(path.shift(n * (0.09 * w)), band(base, 0.8))
+      ..drawPath(
+        path.shift(n * (0.2 * w)),
+        band(_lit(base, 0.3).withValues(alpha: 0.55), 0.3),
+      );
+    if (w < 8) return;
+    canvas.drawPath(
+      path.shift(n * (-0.4 * w)),
+      band(Color.lerp(_dark(base, 0.38), _rimTint, 0.35)!, 0.14),
+    );
+  }
+
+  /// A box with front face [front], reaching back [depth] of the way to the
+  /// vanishing point: we see its top when it's below our eye, its underside
+  /// when above, and the side facing the middle.
+  void _box(
+    Canvas canvas,
+    Rect front,
+    double depth,
+    Color base, [
+    double alpha = 1,
+  ]) {
+    final vp = _vanish;
+    Offset back(Offset p) => p + (vp - p) * depth;
+    Path face(Offset a, Offset b) {
+      final c = back(b), d = back(a);
+      return Path()
+        ..moveTo(a.dx, a.dy)
+        ..lineTo(b.dx, b.dy)
+        ..lineTo(c.dx, c.dy)
+        ..lineTo(d.dx, d.dy)
+        ..close();
+    }
+
+    final tl = front.topLeft, tr = front.topRight;
+    final bl = front.bottomLeft, br = front.bottomRight;
+    if (front.left > vp.dx) {
+      canvas.drawPath(face(tl, bl), _fill(_lit(base, 0.04), alpha));
+    }
+    if (front.right < vp.dx) {
+      canvas.drawPath(face(tr, br), _fill(_dark(base, 0.3), alpha));
+    }
+    if (front.top > vp.dy) {
+      canvas.drawPath(face(tl, tr), _fill(_lit(base, 0.2), alpha));
+    }
+    if (front.bottom < vp.dy) {
+      canvas.drawPath(face(bl, br), _fill(_dark(base, 0.42), alpha));
+    }
+    canvas.drawRect(
+      front,
+      Paint()
+        ..shader = ui.Gradient.linear(front.topLeft, front.bottomLeft, [
+          _lit(base, 0.08).withValues(alpha: alpha),
+          _dark(base, 0.14).withValues(alpha: alpha),
+        ]),
+    );
+  }
+
+  /// A soft-edged oval of [color] at [c], [w] by [h], fading out to its
+  /// edge (a squashed round gradient: much cheaper than a blur).
+  void _softOval(Canvas canvas, Offset c, double w, double h, Color color) {
+    final r = w / 2;
+    canvas
+      ..save()
+      ..translate(c.dx, c.dy)
+      ..scale(1, h / w)
+      ..drawCircle(
+        Offset.zero,
+        r,
+        Paint()
+          ..shader = ui.Gradient.radial(
+            Offset.zero,
+            r,
+            [
+              color,
+              color.withValues(alpha: 0.6 * color.a),
+              color.withValues(alpha: 0),
+            ],
+            const [0, 0.5, 1],
+          ),
+      )
+      ..restore();
+  }
+
+  /// A soft shadow on the ground, centred on [c].
+  void _shadow(Canvas canvas, Offset c, double w, double h, double a) =>
+      _softOval(
+        canvas,
+        c,
+        w,
+        h,
+        _shadeTint.withValues(alpha: a.clamp(0.0, 1.0)),
+      );
+
+  // -------------------------------------------------------------------------
+  // Sky
   // -------------------------------------------------------------------------
 
   void _sun(Canvas canvas) {
-    final sun = s[_P.sun];
+    final sun = s[_P.sun].clamp(0.0, 1.0);
     if (sun <= 0.01) return;
     final low = s[_P.sunLow];
-    final c = Offset(36, lerpDouble(30, 56, low)!);
-    final color = Color.lerp(
-      const Color(0xFFF7C23E),
-      const Color(0xFFF2873A),
+    final c = Offset(36 + _cam, lerpDouble(30, 56, low)!);
+    final warm = Color.lerp(
+      const Color(0xFFFFD45C),
+      const Color(0xFFFF9A4A),
       low,
-    )!.withValues(alpha: sun.clamp(0.0, 1.0));
-    final r = 13.0 * (0.6 + 0.4 * sun);
-    canvas.drawCircle(c, r, Paint()..color = color);
-    final ray = _line(color, 3);
-    final turn = sec / 4 * (2 * math.pi / 8);
-    for (var i = 0; i < 8; i++) {
-      final d = _dir(turn + i * math.pi / 4);
-      canvas.drawLine(c + d * (r + 5), c + d * (r + 10), ray);
-    }
-  }
-
-  void _night(Canvas canvas) {
-    const gold = Color(0xFFF3DC8A);
-    final moon = s[_P.moon];
-    if (moon > 0.01) {
-      const c = Offset(38, 30);
-      canvas.drawPath(
-        Path.combine(
-          PathOperation.difference,
-          Path()..addOval(Rect.fromCircle(center: c, radius: 13)),
-          Path()..addOval(
-            Rect.fromCircle(center: c + const Offset(7, -4), radius: 11),
-          ),
+    )!;
+    Color glow(double a) => warm.withValues(alpha: a * sun);
+    // A wide glow round it, and soft beams turning slowly (seven of them,
+    // so a seventh of a turn brings the loop round).
+    canvas.drawCircle(
+      c,
+      96,
+      Paint()
+        ..shader = ui.Gradient.radial(
+          c,
+          96,
+          [glow(0.42), glow(0.12), glow(0)],
+          const [0, 0.35, 1],
         ),
-        _fill(gold, moon),
+    );
+    final turn = sec / 4 * 2 * math.pi / 7;
+    for (var i = 0; i < 7; i++) {
+      final a = turn + i * 2 * math.pi / 7;
+      final len = i.isEven ? 130.0 : 86.0;
+      final p = c + _dir(a - 0.07) * len, q = c + _dir(a + 0.07) * len;
+      canvas.drawPath(
+        Path()
+          ..moveTo(c.dx, c.dy)
+          ..lineTo(p.dx, p.dy)
+          ..lineTo(q.dx, q.dy)
+          ..close(),
+        Paint()
+          ..shader = ui.Gradient.linear(c, c + _dir(a) * len, [
+            glow(0.2),
+            glow(0),
+          ]),
       );
     }
-    final stars = s[_P.stars];
-    if (stars <= 0.01) return;
-    const window = [
-      Offset(26, 18),
-      Offset(52, 19),
-      Offset(50, 44),
-      Offset(25, 45),
-    ];
-    const at = [
-      Offset(78, 20),
-      Offset(112, 38),
-      Offset(150, 16),
-      Offset(176, 40),
-      Offset(222, 22),
-      Offset(60, 52),
-    ];
-    final spots = s[_P.bed] > 0.5 ? window : at;
-    for (var i = 0; i < spots.length; i++) {
+    final r = 12.0 * (0.6 + 0.4 * sun);
+    canvas
+      ..drawCircle(c, r * 1.7, _fill(warm, 0.22 * sun))
+      ..drawCircle(
+        c,
+        r,
+        Paint()
+          ..shader = ui.Gradient.radial(c - Offset(0.3 * r, 0.3 * r), 1.4 * r, [
+            const Color(0xFFFFFBE6).withValues(alpha: sun),
+            warm.withValues(alpha: sun),
+          ]),
+      );
+  }
+
+  /// A crescent moon at [c], with a soft glow.
+  void _moon(Canvas canvas, Offset c, double a) {
+    const gold = Color(0xFFF6E3A1);
+    canvas.drawCircle(
+      c,
+      36,
+      Paint()
+        ..shader = ui.Gradient.radial(c, 36, [
+          gold.withValues(alpha: 0.32 * a),
+          gold.withValues(alpha: 0),
+        ]),
+    );
+    canvas.drawPath(
+      Path.combine(
+        PathOperation.difference,
+        Path()..addOval(Rect.fromCircle(center: c, radius: 12.5)),
+        Path()..addOval(
+          Rect.fromCircle(center: c + const Offset(7, -4), radius: 10.8),
+        ),
+      ),
+      Paint()
+        ..shader = ui.Gradient.radial(c + const Offset(-6, 3), 15, [
+          const Color(0xFFFFF7DA).withValues(alpha: a),
+          gold.withValues(alpha: a),
+        ]),
+    );
+  }
+
+  /// Twinkling stars at [at], moved [dx] across.
+  void _stars(Canvas canvas, List<Offset> at, double a, double dx) {
+    const gold = Color(0xFFF6E3A1);
+    for (var i = 0; i < at.length; i++) {
       final twinkle = 0.5 + 0.5 * math.sin(math.pi * sec / 2 + i * 2.1);
-      canvas.drawCircle(
-        spots[i],
-        1.2 + 1.2 * twinkle,
-        _fill(gold, stars * (0.5 + 0.5 * twinkle)),
+      final c = at[i] + Offset(dx, 0);
+      final r = 0.9 + 1.1 * twinkle;
+      canvas
+        ..drawCircle(c, 2.8 * r, _fill(gold, 0.16 * a * twinkle))
+        ..drawCircle(c, r, _fill(gold, a * (0.55 + 0.45 * twinkle)));
+      if (i % 3 == 0) {
+        final ray = _line(gold.withValues(alpha: 0.5 * a * twinkle), 0.7);
+        final l = 2 + 2.6 * twinkle;
+        canvas
+          ..drawLine(c - Offset(l, 0), c + Offset(l, 0), ray)
+          ..drawLine(c - Offset(0, l), c + Offset(0, l), ray);
+      }
+    }
+  }
+
+  /// The night sky outdoors.
+  void _night(Canvas canvas) {
+    final moon = s[_P.moon].clamp(0.0, 1.0);
+    if (moon > 0.01) _moon(canvas, Offset(38 + _cam, 30), moon);
+    final stars = s[_P.stars].clamp(0.0, 1.0);
+    if (stars <= 0.01) return;
+    _stars(
+      canvas,
+      const [
+        Offset(78, 20),
+        Offset(112, 38),
+        Offset(150, 16),
+        Offset(176, 40),
+        Offset(222, 22),
+        Offset(60, 52),
+        Offset(96, 64),
+        Offset(204, 70),
+        Offset(134, 58),
+        Offset(10, 60),
+      ],
+      stars,
+      _cam,
+    );
+  }
+
+  /// Small soft clouds, far off.
+  void _farClouds(Canvas canvas) {
+    final night = s[_P.stars].clamp(0.0, 1.0);
+    final a = 0.7 * (1 - 0.6 * night);
+    final light = Color.lerp(AppColors.white, s.bg, 0.2 + 0.45 * night)!;
+    final under = Color.lerp(light, s.bg, 0.55)!;
+    for (final (x, y, w, z) in const [
+      (198.0, 66.0, 36.0, 7.0),
+      (94.0, 82.0, 26.0, 9.0),
+      (6.0, 72.0, 30.0, 8.0),
+      (150.0, 92.0, 18.0, 11.0),
+    ]) {
+      final c = Offset(x + _par(z), y + 0.8 * math.sin(math.pi * sec / 2 + x));
+      canvas.drawPath(
+        Path()
+          ..addOval(
+            Rect.fromCenter(
+              center: c + Offset(-0.22 * w, 0),
+              width: 0.5 * w,
+              height: 0.3 * w,
+            ),
+          )
+          ..addOval(
+            Rect.fromCenter(
+              center: c + Offset(0.08 * w, -0.08 * w),
+              width: 0.56 * w,
+              height: 0.42 * w,
+            ),
+          )
+          ..addOval(
+            Rect.fromCenter(
+              center: c + Offset(0.3 * w, 0.03 * w),
+              width: 0.38 * w,
+              height: 0.24 * w,
+            ),
+          ),
+        Paint()
+          ..shader = ui.Gradient.linear(
+            c - Offset(0, 0.26 * w),
+            c + Offset(0, 0.16 * w),
+            [light.withValues(alpha: a), under.withValues(alpha: 0.8 * a)],
+          ),
       );
     }
   }
 
+  /// Birds wheeling far off on a fine day.
+  void _birds(Canvas canvas) {
+    final day =
+        ((s[_P.sun] - 0.5) / 0.3).clamp(0.0, 1.0) *
+        (1 - 2 * s[_P.rain]).clamp(0.0, 1.0);
+    if (day <= 0.01) return;
+    final ink = _line(_haze(_ink, 4).withValues(alpha: 0.75 * day), 1.1);
+    for (var i = 0; i < 3; i++) {
+      final t = 2 * math.pi * sec / 4 + i * 2.1;
+      final c = Offset(
+        88 + 22 * math.cos(t) + 8 * i + _par(6),
+        30 + 6 * math.sin(t) + 5 * i,
+      );
+      final flap = math.sin(2 * math.pi * 2.5 * sec + i);
+      final w = 3.4 - 0.5 * i;
+      canvas.drawPath(
+        Path()
+          ..moveTo(c.dx - w, c.dy - 1.5 * flap)
+          ..quadraticBezierTo(
+            c.dx - 0.4 * w,
+            c.dy - 1.2 * flap - 0.9,
+            c.dx,
+            c.dy,
+          )
+          ..quadraticBezierTo(
+            c.dx + 0.4 * w,
+            c.dy - 1.2 * flap - 0.9,
+            c.dx + w,
+            c.dy - 1.5 * flap,
+          ),
+        ink,
+      );
+    }
+  }
+
+  /// Her own cloud: round billows lit from above, a flat grey belly, and a
+  /// faint shadow on the ground beneath.
   void _cloud(Canvas canvas) {
-    final cloud = s[_P.cloud];
+    final cloud = s[_P.cloud].clamp(0.0, 1.0);
     if (cloud <= 0.01) return;
     final c = Offset(
       134 + s[_P.cloudDx],
       26 + 1.5 * math.sin(math.pi * sec / 2),
     );
-    Path shape(Offset o) => Path()
-      ..addOval(Rect.fromCircle(center: o + const Offset(-18, 4), radius: 11))
-      ..addOval(Rect.fromCircle(center: o + const Offset(-3, -3), radius: 15))
-      ..addOval(Rect.fromCircle(center: o + const Offset(14, 1), radius: 12))
-      ..addOval(Rect.fromCircle(center: o + const Offset(27, 6), radius: 8))
-      ..addRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTRB(o.dx - 28, o.dy + 3, o.dx + 34, o.dy + 15),
-          const Radius.circular(7),
-        ),
-      );
     final gloom = s[_P.gloom];
-    final body = shape(c);
-    // Lighter on top, a darker rim underneath.
-    canvas
-      ..drawPath(
-        body,
-        _fill(
-          Color.lerp(const Color(0xFFD3DAE8), const Color(0xFF737E9C), gloom)!,
-          cloud,
+    final top = Color.lerp(
+      AppColors.white,
+      const Color(0xFF9AA4C0),
+      gloom,
+    )!.withValues(alpha: cloud);
+    final mid = Color.lerp(
+      const Color(0xFFDCE2EE),
+      const Color(0xFF7A85A3),
+      gloom,
+    )!.withValues(alpha: cloud);
+    final under = Color.lerp(
+      const Color(0xFFAFB9CF),
+      const Color(0xFF56607E),
+      gloom,
+    )!.withValues(alpha: cloud);
+    if (s[_P.bed] < 0.5) {
+      _shadow(canvas, Offset(c.dx + 4, _yAt(1.15)), 80, 9, 0.08 * cloud);
+    }
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTRB(c.dx - 28, c.dy + 3, c.dx + 34, c.dy + 15),
+        const Radius.circular(7),
+      ),
+      Paint()
+        ..shader = ui.Gradient.linear(
+          Offset(0, c.dy + 3),
+          Offset(0, c.dy + 15),
+          [mid, under],
         ),
-      )
-      ..save()
-      ..clipPath(body)
-      ..drawPath(
-        shape(c + const Offset(-2, -3)),
-        _fill(
-          Color.lerp(AppColors.white, const Color(0xFF8E99B5), gloom)!,
-          cloud,
-        ),
-      )
-      ..restore();
+    );
+    for (final (dx, dy, r) in const [
+      (27.0, 6.0, 8.0),
+      (-18.0, 4.0, 11.0),
+      (14.0, 1.0, 12.0),
+      (-3.0, -3.0, 15.0),
+    ]) {
+      final o = c + Offset(dx, dy);
+      canvas.drawCircle(
+        o,
+        r,
+        Paint()
+          ..shader = ui.Gradient.radial(
+            o + Offset(-0.35 * r, -0.5 * r),
+            1.5 * r,
+            [top, mid, under],
+            const [0, 0.5, 1],
+          ),
+      );
+    }
     final face = s[_P.cloudFace] * cloud;
     if (face > 0.01) {
       // A glum little face: it's sad too.
@@ -1537,39 +1984,6 @@ class _ScenePainter extends CustomPainter {
         ink,
       );
     }
-  }
-
-  void _lamp(Canvas canvas) {
-    final lamp = s[_P.lamp];
-    if (lamp <= 0.01) return;
-    final glow = s[_P.lampGlow];
-    if (glow > 0.01) {
-      canvas.drawCircle(
-        const Offset(208, 84),
-        30 + 26 * glow,
-        _fill(const Color(0xFFFFE08A), 0.45 * glow * lamp),
-      );
-    }
-    final pole = _line(_woodDark.withValues(alpha: lamp), 3);
-    canvas
-      ..drawLine(const Offset(208, 76), const Offset(208, _ground + 1), pole)
-      ..drawLine(
-        const Offset(200, _ground + 1),
-        const Offset(216, _ground + 1),
-        pole,
-      )
-      ..drawPath(
-        Path()
-          ..moveTo(199, 58)
-          ..lineTo(217, 58)
-          ..lineTo(224, 77)
-          ..lineTo(192, 77)
-          ..close(),
-        _fill(
-          Color.lerp(const Color(0xFFC9B48A), const Color(0xFFF7D774), glow)!,
-          lamp,
-        ),
-      );
   }
 
   /// A feeling is a wave: it rises, and it passes.
@@ -1598,101 +2012,495 @@ class _ScenePainter extends CustomPainter {
     );
   }
 
-  /// Indoors: a window on the wall, with the night outside.
-  void _window(Canvas canvas, double a) {
-    if (a <= 0.01) return;
-    final frame = RRect.fromRectAndRadius(
-      const Rect.fromLTRB(14, 6, 64, 56),
-      const Radius.circular(6),
-    );
-    final glass = RRect.fromRectAndRadius(
-      const Rect.fromLTRB(18, 10, 60, 52),
-      const Radius.circular(4),
-    );
-    final wood = _fill(const Color(0xFFF2EADF), a);
-    canvas
-      ..drawRRect(frame, wood)
-      ..drawRRect(
-        glass,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              const Color(0xFF26305E).withValues(alpha: a),
-              const Color(0xFF4A5A98).withValues(alpha: a),
-            ],
-          ).createShader(glass.outerRect),
-      )
-      ..drawLine(
-        const Offset(39, 10),
-        const Offset(39, 52),
-        _line(const Color(0xFFF2EADF).withValues(alpha: a), 2.4),
-      )
-      ..drawLine(
-        const Offset(18, 31),
-        const Offset(60, 31),
-        _line(const Color(0xFFF2EADF).withValues(alpha: a), 2.4),
-      );
-  }
+  // -------------------------------------------------------------------------
+  // Outdoors
+  // -------------------------------------------------------------------------
 
-  /// Outdoors: soft hills far away (they drift by as she walks).
-  void _hills(Canvas canvas, double a) {
-    if (a <= 0.01) return;
-    final walking = s[_P.stride] > 0.01;
-    for (final (base, height, period, tone, speed) in const [
-      (126.0, 11.0, 120.0, 0.05, 30.0),
-      (138.0, 7.0, 60.0, 0.085, 60.0),
+  /// The grass colour under this sky.
+  Color get _turf => Color.lerp(
+    Color.lerp(s.bg, _leaf, 0.3 + 0.2 * s[_P.sun].clamp(0.0, 1.0)),
+    _ink,
+    0.06 + 0.2 * s[_P.stars].clamp(0.0, 1.0),
+  )!;
+
+  /// The land: hazy mountains far off, nearer hills with trees on them, and
+  /// the ground running up to her, dotted with tufts of grass.
+  void _land(Canvas canvas) {
+    final turf = _turf;
+    for (final (base, height, period, z, seed) in const [
+      (_horizon - 1, 22.0, 150.0, 12.0, 0.0),
+      (_horizon + 2, 11.0, 92.0, 4.5, 1.7),
+      (_horizon + 5, 7.0, 64.0, 2.6, 3.1),
     ]) {
-      final shift = walking ? (sec * speed) % period : 0.0;
+      final color = _haze(
+        Color.lerp(turf, const Color(0xFF41608F), z > 10 ? 0.45 : 0.12)!,
+        z,
+      );
+      final shift = _scroll(z, period) - _par(z);
       double y(double x) {
-        final t = 2 * math.pi * (x + shift) / period;
+        final t = 2 * math.pi * (x + shift) / period + seed;
         return base -
             height * (0.55 + 0.3 * math.sin(t) + 0.15 * math.sin(2 * t + 1));
       }
 
-      final path = Path()..moveTo(_left, _bottom);
-      for (var x = _left; x <= _right + 4; x += 4) {
+      final path = Path()..moveTo(_left - 4, _bottom);
+      for (var x = _left - 4; x <= _right + 6; x += 3) {
         path.lineTo(x, y(x));
       }
       path
-        ..lineTo(_right, _bottom)
+        ..lineTo(_right + 6, _bottom)
         ..close();
-      canvas.drawPath(path, _fill(Color.lerp(s.bg, _ink, tone)!, a));
+      canvas.drawPath(
+        path,
+        Paint()
+          ..shader = ui.Gradient.linear(
+            Offset(0, base - height),
+            Offset(0, base + 2),
+            [_lit(color, 0.14), color],
+          ),
+      );
+      if (z > 3) continue;
+      // Little bushy trees along the top, nodding in the wind.
+      final green = Color.lerp(color, _leaf, 0.25)!;
+      final shade = _fill(_dark(green, 0.2)), lit = _fill(_lit(green, 0.12));
+      for (
+        var u = ((_left - 10 + shift) / period).floor() * period + 0.3 * period;
+        u - shift < _right + 10;
+        u += period
+      ) {
+        for (final (du, r) in const [(0.0, 4.6), (8.0, 3.6), (-6.5, 3.0)]) {
+          final x = u + du - shift;
+          final foot = y(x) + 1.5;
+          final sway = 0.5 * _wind(x);
+          final c = Offset(x + sway, foot - 1.6 - r);
+          canvas
+            ..drawOval(
+              Rect.fromCenter(center: c, width: 2.3 * r, height: 2 * r),
+              shade,
+            )
+            ..drawOval(
+              Rect.fromCenter(
+                center: c + Offset(-0.35 * r, -0.3 * r),
+                width: 1.5 * r,
+                height: 1.25 * r,
+              ),
+              lit,
+            );
+        }
+      }
+    }
+
+    // The ground: hazy far off, richer close up.
+    const top = _horizon + 3;
+    canvas.drawRect(
+      Rect.fromLTRB(_left - 4, top, _right + 4, _bottom + 4),
+      Paint()
+        ..shader = ui.Gradient.linear(
+          const Offset(0, top),
+          Offset(0, _bottom),
+          [_haze(turf, 2.6), turf, _dark(turf, 0.14)],
+          const [0, 0.45, 1],
+        ),
+    );
+    // Haze where the land meets the sky.
+    final mist = Color.lerp(s.bg, AppColors.white, 0.5)!;
+    canvas.drawRect(
+      Rect.fromLTRB(_left - 4, _horizon - 16, _right + 4, _horizon + 10),
+      Paint()
+        ..shader = ui.Gradient.linear(
+          const Offset(0, _horizon - 16),
+          const Offset(0, _horizon + 10),
+          [
+            mist.withValues(alpha: 0),
+            mist.withValues(alpha: 0.35),
+            mist.withValues(alpha: 0),
+          ],
+          const [0, 0.62, 1],
+        ),
+    );
+    // Soft patches of light and shade on the ground.
+    for (final (z, gap) in const [(2.4, 64.0), (1.5, 92.0), (1.12, 120.0)]) {
+      _row(z, gap, 3, (x, i) {
+        _softOval(
+          canvas,
+          Offset(x + 24 * _rand(i, 4), _yAt(z) + 2 / z),
+          (46 + 24 * _rand(i, 5)) / z,
+          9 / z,
+          (i.isEven ? _lit(turf, 0.3) : _dark(turf, 0.25)).withValues(
+            alpha: 0.4,
+          ),
+        );
+      });
+    }
+    // Tufts of grass, smaller and hazier the further off they are.
+    for (final z in const [3.2, 2.2, 1.55, 1.18]) {
+      _grassRow(canvas, z);
     }
   }
 
-  /// The ground she stands on, edge to edge: grass and earth outside, a
-  /// wooden floor inside.
-  void _floor(Canvas canvas, double indoor) {
-    final outside = Color.lerp(s.bg, _ink, 0.07)!;
-    final inside = Color.lerp(s.bg, const Color(0xFFB98A5E), 0.4)!;
-    canvas.drawRect(
-      Rect.fromLTRB(_left, _ground + 2, _right, _bottom),
-      _fill(Color.lerp(outside, inside, indoor)!),
+  /// A row of grass tufts [z] times as far away as her, some with flowers
+  /// in the sun.
+  void _grassRow(Canvas canvas, double z) {
+    final green = Color.lerp(_turf, const Color(0xFF2F8A55), 0.4)!;
+    final grass = z < 1 ? _dark(green, 0.12) : _haze(green, z);
+    final flowers = ((s[_P.sun] - 0.35) / 0.4).clamp(0.0, 1.0);
+    final y = _yAt(z);
+    final size = 1 / z;
+    _row(z, 40 / z, 6, (x, i) {
+      final at = Offset(
+        x + 14 * size * (_rand(i, 11) - 0.5),
+        y + 3 * size * _rand(i, 12),
+      );
+      _tuft(canvas, at, size, grass, _wind(at.dx));
+      if (flowers > 0.01 && i % 3 == 0) {
+        _flower(canvas, at + Offset(3 * size, 0), size, i ~/ 3, flowers, z);
+      }
+    });
+  }
+
+  /// A tuft of grass blades standing at [at], [size] times her scale.
+  void _tuft(Canvas canvas, Offset at, double size, Color color, double wind) {
+    for (final (dx, h, lean, back) in const [
+      (-2.6, 6.0, -2.2, true),
+      (2.4, 5.2, 2.4, true),
+      (-0.6, 8.6, -0.4, false),
+      (1.2, 6.6, 1.4, false),
+    ]) {
+      final base = at + Offset(dx * size, 0);
+      final tip = base + Offset((lean + 1.6 * wind) * size, -h * size);
+      final mid = Offset(
+        base.dx + (tip.dx - base.dx) * 0.25,
+        base.dy - h * size * 0.55,
+      );
+      final w = 0.95 * size;
+      canvas.drawPath(
+        Path()
+          ..moveTo(base.dx - w, base.dy)
+          ..quadraticBezierTo(mid.dx - 0.5 * w, mid.dy, tip.dx, tip.dy)
+          ..quadraticBezierTo(mid.dx + 0.5 * w, mid.dy, base.dx + w, base.dy)
+          ..close(),
+        _fill(back ? _dark(color, 0.18) : _lit(color, 0.08)),
+      );
+    }
+  }
+
+  /// A little flower on a stem at [at].
+  void _flower(
+    Canvas canvas,
+    Offset at,
+    double size,
+    int i,
+    double a,
+    double z,
+  ) {
+    const petals = [Color(0xFFFFFFFF), Color(0xFFFFD166), Color(0xFFFF8FB1)];
+    final head = at + Offset(1.4 * size * _wind(at.dx), -10 * size);
+    canvas.drawLine(
+      at,
+      head,
+      _line(_haze(const Color(0xFF3E8F5A), z).withValues(alpha: a), size),
+    );
+    final color = _haze(petals[i % 3], z);
+    for (var p = 0; p < 5; p++) {
+      canvas.drawCircle(
+        head + _dir(p * 2 * math.pi / 5) * (1.3 * size),
+        1.15 * size,
+        _fill(color, a),
+      );
+    }
+    canvas.drawCircle(
+      head,
+      0.9 * size,
+      _fill(_haze(const Color(0xFFF2A93B), z), a),
     );
   }
 
-  /// Tufts of grass outside (passing by as she walks).
-  void _grass(Canvas canvas, double a) {
-    if (a <= 0.01) return;
-    final alpha = a * (s[_P.sun] > 0.3 ? 1 : 0.5);
-    final shift = s[_P.stride] > 0.01 ? (sec * 70) % 70 : 0.0;
-    final blade = _line(const Color(0xFF6DBF8B).withValues(alpha: alpha), 1.8);
-    for (var x = 18.0 - shift; x < _right; x += 70) {
-      if (x < _left) continue;
-      for (final (dx, lean, h) in const [
-        (-3.0, -2.0, 5.0),
-        (0.0, 0.5, 7.0),
-        (3.0, 2.5, 5.5),
-      ]) {
-        canvas.drawLine(
-          Offset(x + dx, _ground + 2),
-          Offset(x + dx + lean, _ground + 2 - h),
-          blade,
+  /// In front of her: rows of grass close to us, then a few big blades at
+  /// the corners, so close they're out of focus.
+  void _nearGrass(Canvas canvas) {
+    for (final z in const [0.84, 0.7]) {
+      _grassRow(canvas, z);
+    }
+    final color = _dark(Color.lerp(_turf, const Color(0xFF2F8A55), 0.5)!, 0.3);
+    final blur = Paint()
+      ..color = color.withValues(alpha: 0.92)
+      ..maskFilter = _soft(1.8);
+    final shift = _par(0.45);
+    for (final (x0, h, lean, w) in [
+      (_left + 2, 36.0, 9.0, 5.0),
+      (_left + 11, 27.0, -5.0, 4.4),
+      (_left - 3, 22.0, 13.0, 4.0),
+      (_left + 20, 17.0, 9.0, 3.4),
+      (_right - 5, 32.0, -9.0, 5.0),
+      (_right - 15, 22.0, 5.0, 4.2),
+      (_right + 2, 26.0, -13.0, 4.0),
+    ]) {
+      final base = Offset(x0 + shift, _bottom + 6);
+      final tip = base + Offset(lean + 2.4 * _wind(x0), -h);
+      final mid = Offset(base.dx + 0.2 * lean, base.dy - 0.55 * h);
+      canvas.drawPath(
+        Path()
+          ..moveTo(base.dx - w, base.dy)
+          ..quadraticBezierTo(mid.dx - 0.4 * w, mid.dy, tip.dx, tip.dy)
+          ..quadraticBezierTo(mid.dx + 0.6 * w, mid.dy, base.dx + w, base.dy)
+          ..close(),
+        blur,
+      );
+    }
+  }
+
+  /// The tree she walks past.
+  void _tree(Canvas canvas) {
+    final tree = s[_P.tree].clamp(0.0, 1.0);
+    if (tree <= 0.01) return;
+    final x = 262 - (sec / 4) * 290;
+    const foot = _ground + 1;
+    final sway = 1.6 * _wind(x);
+    _shadow(canvas, Offset(x + 10, foot + 1), 64, 9, 0.24 * tree);
+    final trunk = Path()
+      ..moveTo(x - 4.6, foot)
+      ..quadraticBezierTo(x - 2.6, foot - 20, x - 2.2 + 0.3 * sway, foot - 44)
+      ..lineTo(x + 2.2 + 0.3 * sway, foot - 44)
+      ..quadraticBezierTo(x + 2.6, foot - 20, x + 4.6, foot)
+      ..close();
+    _solid(canvas, trunk, _woodDark, alpha: tree);
+    for (final (dx, dy, r) in const [
+      (-14.0, -50.0, 15.0),
+      (15.0, -48.0, 15.0),
+      (-2.0, -44.0, 12.0),
+      (9.0, -70.0, 17.0),
+      (-11.0, -72.0, 15.0),
+      (1.0, -91.0, 13.0),
+    ]) {
+      final c = Offset(x + dx + sway * (-dy - 30) / 30, foot + dy);
+      _solid(
+        canvas,
+        Path()..addOval(Rect.fromCircle(center: c, radius: r)),
+        _leaf,
+        alpha: tree,
+      );
+    }
+  }
+
+  /// The rain from her cloud: some drops behind her, some in front
+  /// ([front]), with ripples where they land on wet ground.
+  void _rain(Canvas canvas, {required bool front}) {
+    final rain = s[_P.rain];
+    if (rain <= 0.02) return;
+    final middle = 134 + s[_P.cloudDx];
+    final span = s[_P.rainSpan];
+    if (!front && s[_P.bed] < 0.5) {
+      _shadow(canvas, Offset(middle, _yAt(1.05)), 0.9 * span, 12, 0.1 * rain);
+    }
+    const drops = 30;
+    for (var i = 0; i < drops; i++) {
+      // Fewer drops as it eases.
+      if (i / drops >= rain) continue;
+      final z = const [1.5, 1.0, 0.8][i % 3];
+      if ((z < 1) != front) continue;
+      final x = middle + (_rand(i, 1) - 0.5) * span;
+      final falls = 2 + (i ~/ 3) % 3;
+      final p = (sec / 4 * falls + _rand(i, 2)) % 1.0;
+      final y = 40 + p * (_yAt(z) - 46);
+      canvas.drawLine(
+        Offset(x, y),
+        Offset(x - 2.5 / z, y + 9 / z),
+        _line(
+          _haze(_blue, z).withValues(alpha: 0.35 + 0.45 * _rand(i, 3)),
+          1.9 / math.sqrt(z),
+        ),
+      );
+    }
+    for (var i = 0; i < 5; i++) {
+      final z = const [1.5, 1.0, 0.8, 1.2, 0.9][i];
+      if ((z < 1) != front) continue;
+      final p = (sec / 2 + i / 5) % 1.0;
+      final c = Offset(
+        middle + const [-0.4, 0.1, 0.35, -0.15, 0.42][i] * span,
+        _yAt(z) + 1,
+      );
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: c,
+          width: (6 + 16 * p) / z,
+          height: (2 + 3 * p) / z,
+        ),
+        _line(_blue.withValues(alpha: rain * (1 - p) * 0.7), 1.3 / z),
+      );
+      if (p < 0.3) {
+        // A little splash leaping up.
+        final up = math.sin(math.pi * p / 0.3);
+        for (final d in [-1.0, 1.0]) {
+          canvas.drawCircle(
+            c + Offset(d * (2 + 8 * p) / z, -4 * up / z),
+            0.9 / z,
+            _fill(_blue, rain * 0.8 * (1 - p / 0.3)),
+          );
+        }
+      }
+    }
+  }
+
+  /// Little lives going on around her: butterflies in the sun, a leaf
+  /// drifting down, fireflies at night. [front]: those nearer us than her.
+  void _life(Canvas canvas, {required bool front}) {
+    final day =
+        ((s[_P.sun] - 0.35) / 0.4).clamp(0.0, 1.0) *
+        (1 - 2 * s[_P.rain]).clamp(0.0, 1.0);
+    if (day > 0.01) {
+      for (var i = 0; i < 2; i++) {
+        final t = 2 * math.pi * sec / 4 + i * 2.6;
+        final z = 1 + 0.45 * math.sin(t + 0.9);
+        if ((z < 1) != front) continue;
+        final x = i == 0 ? 112 + 72 * math.sin(t) : 178 + 34 * math.sin(t);
+        final h = (i == 0 ? 56.0 : 78.0) + 9 * math.sin(2 * t + i);
+        final at = _at(x, _ground + 1 - h, z);
+        // Its shadow, down on the ground below it.
+        _shadow(canvas, Offset(at.dx, _yAt(z)), 6 / z, 1.8 / z, 0.14 * day);
+        _butterfly(
+          canvas,
+          at,
+          1.5 / z,
+          math.cos(t) >= 0 ? 1 : -1,
+          math.sin(2 * math.pi * 3 * sec + 1.7 * i),
+          i,
+          day,
+        );
+      }
+      if (front) {
+        const i = 0, z = 0.78;
+        final p = (sec / 4) % 1.0;
+        _leafAt(
+          canvas,
+          _at(72 - 62 * p + 10 * math.sin(4 * math.pi * p), 6 + 136 * p, z),
+          1 / z,
+          4 * math.pi * p + 0.8 * math.sin(6 * math.pi * p),
+          day * math.sin(math.pi * p),
+          i,
         );
       }
     }
+    final night = ((s[_P.stars] - 0.4) / 0.4).clamp(0.0, 1.0);
+    if (night <= 0.01) return;
+    const firefly = Color(0xFFEFFF9A);
+    for (var i = 0; i < 7; i++) {
+      final z = const [1.7, 1.3, 0.86, 2.1, 1.1, 0.92, 1.5][i];
+      if ((z < 1) != front) continue;
+      final t = 2 * math.pi * sec / 4 * (i.isEven ? 1 : -1) + i * 1.9;
+      final at = _at(
+        26 + i * 32 + 12 * math.sin(t),
+        _ground + 1 - (30 + 14 * math.sin(2 * t + i)),
+        z,
+      );
+      final blink = 0.5 + 0.5 * math.sin(math.pi * sec + i * 1.3);
+      canvas
+        ..drawCircle(
+          at,
+          7 / z,
+          Paint()
+            ..shader = ui.Gradient.radial(at, 7 / z, [
+              firefly.withValues(alpha: 0.45 * blink * night),
+              firefly.withValues(alpha: 0),
+            ]),
+        )
+        ..drawCircle(
+          at,
+          1.2 / z,
+          _fill(const Color(0xFFF8FFD0), (0.3 + 0.7 * blink) * night),
+        );
+    }
+  }
+
+  /// A butterfly at [at], [size] times her scale, flying towards [dir] (1
+  /// right, -1 left), its wings at [flap] (-1 down .. 1 up).
+  void _butterfly(
+    Canvas canvas,
+    Offset at,
+    double size,
+    double dir,
+    double flap,
+    int i,
+    double a,
+  ) {
+    final color = i == 0 ? const Color(0xFFFF9F43) : const Color(0xFF8FB8FF);
+    canvas
+      ..save()
+      ..translate(at.dx, at.dy + 1.2 * size * flap)
+      ..scale(size * dir, size);
+    void wings(Color c, double f, double dx) {
+      canvas
+        ..save()
+        ..scale(1.25)
+        ..drawPath(
+          Path()
+            ..moveTo(dx - 0.4, 0.4)
+            ..cubicTo(dx - 4.6, 1 - 3.4 * f, dx - 2.6, 3.6, dx - 0.2, 0.9)
+            ..close(),
+          _fill(_dark(c, 0.15), a),
+        )
+        ..drawPath(
+          Path()
+            ..moveTo(dx, 0)
+            ..cubicTo(dx - 3.2, -7 * f, dx + 5.2, -8 * f, dx + 0.8, -0.2)
+            ..close(),
+          _fill(c, a),
+        )
+        ..restore();
+    }
+
+    final f = 0.3 + 0.7 * flap;
+    wings(_dark(color, 0.35), 0.85 * f, -0.6);
+    canvas
+      ..drawLine(
+        const Offset(-1.6, 0.3),
+        const Offset(1.6, -0.3),
+        _line(const Color(0xFF4A3328).withValues(alpha: a), 1.3),
+      )
+      ..drawCircle(
+        const Offset(2.1, -0.5),
+        0.9,
+        _fill(const Color(0xFF4A3328), a),
+      );
+    wings(color, f, 0);
+    canvas
+      ..drawCircle(
+        Offset(1.4, -4.2 * f),
+        0.9 * f.abs(),
+        _fill(AppColors.white, 0.6 * a),
+      )
+      ..restore();
+  }
+
+  /// A leaf tumbling through the air.
+  void _leafAt(
+    Canvas canvas,
+    Offset at,
+    double size,
+    double turn,
+    double a,
+    int i,
+  ) {
+    if (a <= 0.01) return;
+    final color = i == 0 ? const Color(0xFF8CCB5E) : const Color(0xFFF2A65A);
+    canvas
+      ..save()
+      ..translate(at.dx, at.dy)
+      ..rotate(turn)
+      ..scale(size * (0.35 + 0.65 * math.cos(1.3 * turn).abs()), size)
+      ..drawPath(
+        Path()
+          ..moveTo(-4, 0)
+          ..quadraticBezierTo(0, -3, 4, 0)
+          ..quadraticBezierTo(0, 3, -4, 0)
+          ..close(),
+        _fill(color, a),
+      )
+      ..drawLine(
+        const Offset(-3.4, 0),
+        const Offset(3.4, 0),
+        _line(_dark(color, 0.3).withValues(alpha: a), 0.6),
+      )
+      ..restore();
   }
 
   /// Specks of light drifting up through the air.
@@ -1701,138 +2509,505 @@ class _ScenePainter extends CustomPainter {
     if (motes <= 0.01) return;
     for (var i = 0; i < 12; i++) {
       final rise = (sec / 4 * (1 + i % 2) + _rand(i, 8)) % 1.0;
+      final z = const [0.8, 1.0, 1.4][i % 3];
       final x =
           _left +
           _rand(i, 7) * (_right - _left) +
-          6 * math.sin(sec * math.pi / 2 + i);
+          6 * math.sin(sec * math.pi / 2 + i) +
+          _par(z);
       final y = _ground - 6 - rise * 136;
       canvas.drawCircle(
         Offset(x, y),
-        1.1 + 1.3 * _rand(i, 9),
-        _fill(AppColors.white, 0.7 * motes * math.sin(math.pi * rise)),
+        (1.1 + 1.3 * _rand(i, 9)) / z,
+        Paint()
+          ..color = AppColors.white.withValues(
+            alpha: (0.7 * motes * math.sin(math.pi * rise)).clamp(0.0, 1.0),
+          )
+          ..maskFilter = z < 1 ? _soft(0.8) : null,
       );
     }
   }
 
-  void _groundLine(Canvas canvas) {
-    canvas.drawLine(
-      const Offset(22, _ground + 2),
-      const Offset(218, _ground + 2),
-      _line(_ink.withValues(alpha: 0.12), 3),
+  // -------------------------------------------------------------------------
+  // Indoors
+  // -------------------------------------------------------------------------
+
+  Color get _wallTone => Color.lerp(s.bg, AppColors.white, 0.12)!;
+
+  /// Her room at night: papered walls, a window onto the night sky, a
+  /// wooden floor running back to the wall, and a round rug.
+  void _room(Canvas canvas) {
+    final wallTone = _wallTone;
+    final wall = Rect.fromLTRB(_left - 4, -40, _right + 4, _wallFoot);
+    canvas.drawRect(wall, _fill(wallTone));
+    // Faint stripes on the wallpaper (the wall is a little way behind her).
+    final stripe = _fill(Color.lerp(wallTone, _shadeTint, 0.05)!);
+    final off = _par((_ground + 1 - _horizon) / (_wallFoot - _horizon)) % 18;
+    for (var x = _left - 18 + off; x < _right + 18; x += 18) {
+      canvas.drawRect(Rect.fromLTRB(x, -40, x + 8, _wallFoot), stripe);
+    }
+    // A wash of shade into the corners.
+    canvas.drawRect(
+      wall,
+      Paint()
+        ..shader = ui.Gradient.radial(
+          const Offset(120, 60),
+          170,
+          [_shadeTint.withValues(alpha: 0), _shadeTint.withValues(alpha: 0.16)],
+          const [0.35, 1],
+        ),
     );
-    final stride = s[_P.stride];
-    if (stride > 0.01) {
-      // The ground going by as she walks.
-      final shift = (sec * 70) % 35;
-      final mark = _line(_ink.withValues(alpha: 0.16 * stride), 2);
-      for (var x = 65.0 - shift; x < 214; x += 35) {
-        canvas.drawLine(
-          Offset(x, _ground + 8),
-          Offset(x + 9, _ground + 8),
-          mark,
-        );
-      }
+    _window(canvas);
+
+    // The floor, its boards running back towards the wall.
+    final wood = Color.lerp(s.bg, const Color(0xFFB98A5E), 0.55)!;
+    canvas.drawRect(
+      Rect.fromLTRB(_left - 4, _wallFoot, _right + 4, _bottom + 4),
+      Paint()
+        ..shader = ui.Gradient.linear(
+          const Offset(0, _wallFoot),
+          Offset(0, _bottom),
+          [_lit(wood, 0.08), _dark(wood, 0.22)],
+        ),
+    );
+    final vp = _vanish;
+    final seam = _line(_dark(wood, 0.35).withValues(alpha: 0.45), 0.9);
+    final near = _bottom + 4;
+    final k = (near - _wallFoot) / (near - vp.dy);
+    for (var i = -12; i <= 12; i++) {
+      final b = Offset(120 + i * 24 + _par(0.55), near);
+      canvas.drawLine(b, b + (vp - b) * k, seam);
     }
-    final tree = s[_P.tree];
-    if (tree > 0.01) {
-      const leaf = Color(0xFF6DBF8B);
-      final x = 262 - (sec / 4) * 290;
-      canvas
-        ..drawLine(
-          Offset(x, _ground),
-          Offset(x, _ground - 22),
-          _line(_woodDark.withValues(alpha: tree), 4),
-        )
-        ..drawCircle(Offset(x, _ground - 32), 13, _fill(leaf, tree))
-        ..drawCircle(Offset(x + 8, _ground - 24), 9, _fill(leaf, tree));
-    }
-    final rain = s[_P.rain];
-    if (rain > 0.05) {
-      // Ripples where the rain lands.
-      final middle = 134 + s[_P.cloudDx];
-      final span = s[_P.rainSpan];
-      for (var i = 0; i < 3; i++) {
-        final p = (sec / 2 + i / 3) % 1.0;
-        canvas.drawOval(
-          Rect.fromCenter(
-            center: Offset(
-              middle + const [-0.38, 0.12, 0.36][i] * span,
-              _ground + 3,
-            ),
-            width: 6 + 16 * p,
-            height: 2 + 3 * p,
+    // The skirting board.
+    canvas
+      ..drawRect(
+        Rect.fromLTRB(_left - 4, _wallFoot - 4.5, _right + 4, _wallFoot),
+        _fill(_lit(wallTone, 0.35)),
+      )
+      ..drawLine(
+        Offset(_left - 4, _wallFoot),
+        Offset(_right + 4, _wallFoot),
+        _line(_dark(wood, 0.45).withValues(alpha: 0.6), 1.2),
+      );
+    // A round rug, lying flat on the floor.
+    final rugAt = Offset(124 + _par(0.82), _yAt(0.82));
+    final rug = Rect.fromCenter(center: rugAt, width: 150, height: 20);
+    final tone = Color.lerp(s.bg, AppColors.lavender, 0.55)!;
+    final ring = _line(_lit(tone, 0.4), 1.4);
+    canvas
+      ..drawOval(rug.shift(const Offset(0, 1.2)), _fill(_dark(tone, 0.35)))
+      ..drawOval(
+        rug,
+        Paint()
+          ..shader = ui.Gradient.radial(
+            rugAt + const Offset(-20, -4),
+            80,
+            [_lit(tone, 0.15), tone, _dark(tone, 0.12)],
+            const [0, 0.5, 1],
           ),
-          _line(_blue.withValues(alpha: rain * (1 - p) * 0.7), 1.4),
+      )
+      ..drawOval(Rect.fromCenter(center: rugAt, width: 122, height: 14.5), ring)
+      ..drawOval(Rect.fromCenter(center: rugAt, width: 84, height: 9.5), ring);
+  }
+
+  /// The window, set into the wall: a little of the wall's depth shows
+  /// inside the frame, and the night beyond moves as the camera does.
+  void _window(Canvas canvas) {
+    const opening = Rect.fromLTRB(18, 10, 60, 52);
+    final vp = _vanish;
+    final reveal = _dark(_wallTone, 0.22);
+    final glass = Rect.fromPoints(
+      opening.topLeft + (vp - opening.topLeft) * 0.05,
+      opening.bottomRight + (vp - opening.bottomRight) * 0.05,
+    );
+    canvas
+      ..save()
+      ..clipRect(opening)
+      ..drawRect(opening, _fill(reveal))
+      ..drawPath(
+        Path()
+          ..moveTo(opening.left, opening.top)
+          ..lineTo(opening.right, opening.top)
+          ..lineTo(glass.right, glass.top)
+          ..lineTo(glass.left, glass.top)
+          ..close(),
+        _fill(_dark(reveal, 0.2)),
+      )
+      ..drawRect(
+        glass,
+        Paint()
+          ..shader = ui.Gradient.linear(glass.topCenter, glass.bottomCenter, [
+            const Color(0xFF1F2858),
+            const Color(0xFF4A5A98),
+          ]),
+      );
+    final far = 0.9 * _cam;
+    final moon = s[_P.moon].clamp(0.0, 1.0);
+    if (moon > 0.01) _moon(canvas, Offset(42 + far, 32), moon);
+    final stars = s[_P.stars].clamp(0.0, 1.0);
+    if (stars > 0.01) {
+      _stars(
+        canvas,
+        const [
+          Offset(30, 22),
+          Offset(57, 24),
+          Offset(55, 47),
+          Offset(31, 46),
+          Offset(47, 18),
+        ],
+        stars,
+        far,
+      );
+    }
+    // Far-off hills under the night sky.
+    final hills = Path()..moveTo(glass.left, glass.bottom);
+    for (var x = glass.left; x <= glass.right + 3; x += 3) {
+      hills.lineTo(x, glass.bottom - 6 - 3 * math.sin((x - 0.6 * far) / 7));
+    }
+    hills
+      ..lineTo(glass.right, glass.bottom)
+      ..close();
+    final bar = _line(const Color(0xFFF2EADF), 2.2);
+    canvas
+      ..drawPath(hills, _fill(const Color(0xFF2A3466)))
+      ..drawLine(
+        Offset(glass.center.dx, glass.top),
+        Offset(glass.center.dx, glass.bottom),
+        bar,
+      )
+      ..drawLine(
+        Offset(glass.left, glass.center.dy),
+        Offset(glass.right, glass.center.dy),
+        bar,
+      )
+      // A sheen across the glass.
+      ..drawPath(
+        Path()
+          ..moveTo(glass.left + 6, glass.bottom)
+          ..lineTo(glass.left + 15, glass.bottom)
+          ..lineTo(glass.left + 29, glass.top)
+          ..lineTo(glass.left + 20, glass.top)
+          ..close(),
+        _fill(AppColors.white, 0.08),
+      )
+      ..restore();
+    // The frame round it, and the sill.
+    canvas.drawPath(
+      Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRRect(
+          RRect.fromRectAndRadius(
+            const Rect.fromLTRB(14, 6, 64, 56),
+            const Radius.circular(5),
+          ),
+        )
+        ..addRect(opening),
+      Paint()
+        ..shader = ui.Gradient.linear(
+          const Offset(14, 6),
+          const Offset(64, 56),
+          [const Color(0xFFFFFBF4), const Color(0xFFE0D3C2)],
+        ),
+    );
+    _box(
+      canvas,
+      const Rect.fromLTRB(10, 55, 68, 60),
+      0.05,
+      _lit(_wallTone, 0.5),
+    );
+    // Curtains either side, stirring a little.
+    final cloth = Color.lerp(s.bg, const Color(0xFFE88FA8), 0.45)!;
+    for (final (l, r, side) in const [(4.0, 22.0, -1.0), (56.0, 74.0, 1.0)]) {
+      final sway = 1.2 * math.sin(math.pi * sec / 2 + side);
+      canvas.drawPath(
+        Path()
+          ..moveTo(l, 2)
+          ..lineTo(r, 2)
+          ..quadraticBezierTo(r - 1 + 0.5 * sway, 34, r - 2 + sway, 66)
+          ..quadraticBezierTo((l + r) / 2 + sway, 68.5, l + 0.4 * sway, 66)
+          ..quadraticBezierTo(l - 0.5, 34, l, 2)
+          ..close(),
+        Paint()
+          ..shader = ui.Gradient.linear(
+            Offset(l, 0),
+            Offset(l + 4.5, 0),
+            [_lit(cloth, 0.14), _dark(cloth, 0.2)],
+            null,
+            TileMode.mirror,
+          ),
+      );
+    }
+    canvas.drawLine(
+      const Offset(2, 2.5),
+      const Offset(76, 2.5),
+      _line(_woodDark, 2.2),
+    );
+  }
+
+  /// A standing lamp: a cone of light down to a warm pool on the floor,
+  /// with dust drifting in it.
+  void _lamp(Canvas canvas) {
+    final lamp = s[_P.lamp].clamp(0.0, 1.0);
+    if (lamp <= 0.01) return;
+    final glow = s[_P.lampGlow].clamp(0.0, 1.0);
+    const warm = Color(0xFFFFD98A);
+    const x = 208.0, foot = _ground + 1;
+    final on = glow * lamp;
+    if (on > 0.01) {
+      canvas
+        ..drawCircle(
+          const Offset(x, 68),
+          84,
+          Paint()
+            ..shader = ui.Gradient.radial(const Offset(x, 68), 84, [
+              warm.withValues(alpha: 0.42 * on),
+              warm.withValues(alpha: 0),
+            ]),
+        )
+        ..drawPath(
+          Path()
+            ..moveTo(x - 14, 77)
+            ..lineTo(x + 14, 77)
+            ..lineTo(x + 40, foot)
+            ..lineTo(x - 40, foot)
+            ..close(),
+          Paint()
+            ..shader = ui.Gradient.linear(
+              const Offset(x, 77),
+              const Offset(x, foot),
+              [warm.withValues(alpha: 0.26 * on), warm.withValues(alpha: 0)],
+            ),
+        )
+        ..drawOval(
+          Rect.fromCenter(center: const Offset(x, foot), width: 90, height: 13),
+          Paint()
+            ..shader = ui.Gradient.radial(const Offset(x, foot), 45, [
+              warm.withValues(alpha: 0.4 * on),
+              warm.withValues(alpha: 0),
+            ]),
+        );
+      for (var i = 0; i < 6; i++) {
+        final p = (sec / 4 * (1 + i % 2) + _rand(i, 21)) % 1.0;
+        final y = 80 + 66 * p;
+        final spread = 14 + 24 * p;
+        canvas.drawCircle(
+          Offset(
+            x + spread * (2 * _rand(i, 22) - 1) + 2 * math.sin(3 * sec + i),
+            y,
+          ),
+          0.7,
+          _fill(AppColors.white, 0.7 * on * math.sin(math.pi * p)),
         );
       }
     }
+    // The base, a heavy disc on the floor, and the pole.
+    _shadow(canvas, const Offset(x + 3, foot + 0.5), 28, 5, 0.3 * lamp);
+    const disc = Rect.fromLTRB(x - 9, foot - 3.8, x + 9, foot + 1);
+    canvas
+      ..drawOval(
+        disc.shift(const Offset(0, 1.6)),
+        _fill(_dark(_woodDark, 0.35), lamp),
+      )
+      ..drawOval(
+        disc,
+        Paint()
+          ..shader = ui.Gradient.linear(disc.centerLeft, disc.centerRight, [
+            _lit(_woodDark, 0.2).withValues(alpha: lamp),
+            _dark(_woodDark, 0.25).withValues(alpha: lamp),
+          ]),
+      )
+      ..drawLine(
+        const Offset(x, 77),
+        const Offset(x, foot - 2),
+        _line(_dark(_woodDark, 0.2).withValues(alpha: lamp), 3.2),
+      )
+      ..drawLine(
+        const Offset(x - 0.6, 78),
+        const Offset(x - 0.6, foot - 3),
+        _line(_lit(_woodDark, 0.25).withValues(alpha: lamp), 1),
+      );
+    // The shade: a cone, glowing through when the light's on.
+    final cloth = Color.lerp(
+      const Color(0xFFC9B48A),
+      const Color(0xFFF7D774),
+      glow,
+    )!;
+    final shade = Path()
+      ..moveTo(199, 58)
+      ..lineTo(217, 58)
+      ..quadraticBezierTo(220.5, 68, 224, 77)
+      ..quadraticBezierTo(x, 81, 192, 77)
+      ..quadraticBezierTo(195.5, 68, 199, 58)
+      ..close();
+    canvas
+      ..drawOval(
+        const Rect.fromLTRB(192, 74.6, 224, 80.4),
+        _fill(
+          Color.lerp(_dark(cloth, 0.4), const Color(0xFFFFF4C9), glow)!,
+          lamp,
+        ),
+      )
+      ..drawPath(
+        shade,
+        Paint()
+          ..shader = ui.Gradient.linear(
+            const Offset(192, 0),
+            const Offset(224, 0),
+            [
+              _lit(cloth, 0.25).withValues(alpha: lamp),
+              cloth.withValues(alpha: lamp),
+              _dark(cloth, 0.35).withValues(alpha: lamp),
+            ],
+            const [0, 0.45, 1],
+          ),
+      )
+      ..drawPath(shade, _fill(const Color(0xFFFFF0B8), 0.3 * on))
+      ..drawOval(
+        const Rect.fromLTRB(199, 56.8, 217, 59.4),
+        _fill(_dark(cloth, 0.25), lamp),
+      );
   }
 
   void _bench(Canvas canvas) {
-    final bench = s[_P.bench];
+    final bench = s[_P.bench].clamp(0.0, 1.0);
     if (bench <= 0.01) return;
     const wood = Color(0xFFC29262), grain = Color(0xFFDDB283);
-    RRect plank(double l, double t, double r, double b) =>
-        RRect.fromLTRBR(l, t, r, b, const Radius.circular(3.5));
+    _shadow(canvas, const Offset(84, _ground + 1), 128, 11, 0.24 * bench);
+    // The back posts and backrest, then the seat and the front legs.
     for (final x in [38.0, 116.0]) {
-      canvas.drawRRect(
-        plank(x, 104, x + 6, _ground + 2),
-        _fill(_woodDark, bench),
+      _box(
+        canvas,
+        Rect.fromLTRB(x, 104, x + 6, _ground - 4),
+        0.04,
+        _dark(_woodDark, 0.12),
+        bench,
       );
     }
-    for (final (top, bottom) in const [(104.0, 112.0), (128.0, 136.0)]) {
-      canvas
-        ..drawRRect(plank(26, top, 134, bottom), _fill(wood, bench))
-        ..drawLine(
-          Offset(31, top + 2.2),
-          Offset(129, top + 2.2),
-          _line(grain.withValues(alpha: bench), 1.6),
-        );
+    _box(canvas, const Rect.fromLTRB(26, 104, 134, 112), 0.04, wood, bench);
+    _box(canvas, const Rect.fromLTRB(26, 128, 134, 135), 0.2, wood, bench);
+    canvas
+      ..drawLine(
+        const Offset(31, 106.2),
+        const Offset(129, 106.2),
+        _line(grain.withValues(alpha: bench), 1.4),
+      )
+      ..drawLine(
+        const Offset(31, 129.6),
+        const Offset(129, 129.6),
+        _line(grain.withValues(alpha: bench), 1.2),
+      );
+    for (final x in [33.0, 121.0]) {
+      _box(
+        canvas,
+        Rect.fromLTRB(x, 135, x + 6, _ground + 1),
+        0.04,
+        _woodDark,
+        bench,
+      );
     }
   }
 
   void _bed(Canvas canvas) {
-    final bed = s[_P.bed];
+    final bed = s[_P.bed].clamp(0.0, 1.0);
     if (bed <= 0.01) return;
-    RRect box(double l, double t, double r, double b, double radius) =>
-        RRect.fromLTRBR(l, t, r, b, Radius.circular(radius));
-    final dark = _fill(_woodDark, bed);
-    final edge = _line(_ink.withValues(alpha: 0.14 * bed), 1.5);
-    final mattress = box(36, 128, 158, 141, 6);
-    final pillow = box(38, 113, 80, 130, 8);
+    _shadow(canvas, const Offset(96, _ground + 1), 150, 12, 0.26 * bed);
+    _box(
+      canvas,
+      const Rect.fromLTRB(28, 96, 38, _ground + 1),
+      0.08,
+      _woodDark,
+      bed,
+    );
+    _box(canvas, const Rect.fromLTRB(34, 138, 160, 147), 0.22, _woodDark, bed);
+    // The mattress: its top running back, a soft front edge.
+    const sheet = Color(0xFFF7F4FC);
+    final vp = _vanish;
+    Offset back(Offset p) => p + (vp - p) * 0.22;
+    final l = back(const Offset(38, 128)), r = back(const Offset(156, 128));
     canvas
-      ..drawRRect(box(28, 98, 38, _ground + 2, 4), dark)
-      ..drawRRect(box(150, 136, 157, _ground + 2, 3), dark)
-      ..drawRRect(box(34, 138, 160, 146, 3), dark)
-      ..drawRRect(mattress, _fill(const Color(0xFFF7F4FC), bed))
-      ..drawRRect(mattress, edge)
-      ..drawRRect(pillow, _fill(AppColors.white, bed))
-      ..drawRRect(pillow, edge);
+      ..drawPath(
+        Path()
+          ..moveTo(36, 129)
+          ..quadraticBezierTo(36, 128, 39, 128)
+          ..lineTo(155, 128)
+          ..quadraticBezierTo(158, 128, 158, 129)
+          ..lineTo(r.dx, r.dy)
+          ..lineTo(l.dx, l.dy)
+          ..close(),
+        _fill(AppColors.white, bed),
+      )
+      ..drawRRect(
+        RRect.fromLTRBR(36, 128, 158, 141, const Radius.circular(6)),
+        Paint()
+          ..shader =
+              ui.Gradient.linear(const Offset(0, 128), const Offset(0, 141), [
+                sheet.withValues(alpha: bed),
+                Color.lerp(
+                  sheet,
+                  AppColors.lavender,
+                  0.45,
+                )!.withValues(alpha: bed),
+              ]),
+      )
+      ..drawLine(
+        const Offset(40, 134.5),
+        const Offset(154, 134.5),
+        _line(AppColors.lavender.withValues(alpha: 0.35 * bed), 1),
+      );
+    final pillow = Path()
+      ..addRRect(RRect.fromLTRBR(38, 112, 82, 130, const Radius.circular(9)));
+    _solid(canvas, pillow, const Color(0xFFF4F0FB), alpha: bed);
+    _box(
+      canvas,
+      const Rect.fromLTRB(150, 134, 157, _ground + 1),
+      0.06,
+      _woodDark,
+      bed,
+    );
     final rest = s[_P.phoneRest];
     if (rest > 0.01) {
       // Her phone, put away for the night.
-      canvas.drawRRect(box(88, 124, 103, 128.5, 2), _fill(_ink, 0.75 * rest));
+      canvas.drawRRect(
+        RRect.fromLTRBR(88, 124.5, 103, 128.5, const Radius.circular(2)),
+        _fill(_ink, 0.75 * rest),
+      );
     }
   }
 
-  void _rain(Canvas canvas) {
-    final rain = s[_P.rain];
-    if (rain <= 0.02) return;
-    const drops = 26;
-    final middle = 134 + s[_P.cloudDx];
-    final span = s[_P.rainSpan];
-    for (var i = 0; i < drops; i++) {
-      // Fewer drops as it eases.
-      if (i / drops >= rain) continue;
-      final x = middle + (_rand(i, 1) - 0.5) * span;
-      final falls = 2 + i % 3;
-      final y = 40 + ((sec / 4 * falls + _rand(i, 2)) % 1.0) * (_ground - 46);
-      canvas.drawLine(
-        Offset(x, y),
-        Offset(x - 2.5, y + 9),
-        _line(_blue.withValues(alpha: 0.35 + 0.45 * _rand(i, 3)), 2),
-      );
+  /// Indoors, close to us and out of focus: a pot plant in the corner.
+  void _plant(Canvas canvas) {
+    final x = _left + 12 + _par(0.5);
+    final leaf = Paint()
+      ..color = _dark(_leaf, 0.25)
+      ..maskFilter = _soft(2);
+    for (final (a, len, w) in const [
+      (-0.5, 34.0, 7.0),
+      (0.15, 40.0, 8.0),
+      (0.7, 30.0, 7.0),
+      (-0.1, 26.0, 6.0),
+      (1.1, 22.0, 6.0),
+    ]) {
+      canvas
+        ..save()
+        ..translate(x, _bottom - 14)
+        ..rotate(a + 0.04 * math.sin(math.pi * sec / 2 + 3 * a))
+        ..drawOval(Rect.fromLTRB(-w / 2, -len, w / 2, 0), leaf)
+        ..restore();
     }
+    canvas.drawPath(
+      Path()
+        ..moveTo(x - 13, _bottom - 16)
+        ..lineTo(x + 13, _bottom - 16)
+        ..lineTo(x + 10, _bottom + 6)
+        ..lineTo(x - 10, _bottom + 6)
+        ..close(),
+      Paint()
+        ..shader = ui.Gradient.linear(Offset(x - 13, 0), Offset(x + 13, 0), [
+          const Color(0xFFE0896A),
+          const Color(0xFF9E4F3C),
+        ])
+        ..maskFilter = _soft(2),
+    );
   }
 
   // -------------------------------------------------------------------------
@@ -1841,23 +3016,22 @@ class _ScenePainter extends CustomPainter {
 
   // Her look: a big round head with an afro puff, a roomy GoDoctor-blue
   // jumper with a little white heart on it, a pink skirt peeking out, bright
-  // socks and chunky boots. Rounded shapes only, flat colour with one shade
-  // tone and a touch of light, so she reads at a glance even on a small card.
+  // socks and chunky boots. Everything is shaded as a soft solid, lit from
+  // the top left, and her face is laid on a round head, so as she turns her
+  // eyes, nose and mouth wrap round it and her far ear slips out of sight.
   static const _skin = Color(0xFFB2713F);
   static const _skinShade = Color(0xFF935A31);
   static const _hair = Color(0xFF2A1A14);
-  static const _hairShine = Color(0xFF6A4536);
+  static const _hairShine = Color(0xFF7A5242);
   static const _jumper = Color(0xFF3D7BF4);
-  static const _jumperShade = Color(0xFF2A5FD2);
   static const _jumperLight = Color(0xFF8BB2FF);
   static const _skirt = Color(0xFFF7A1BF);
   static const _sock = Color(0xFFFF6A3D);
-  static const _sockShade = Color(0xFFD94F27);
   static const _sockBand = Color(0xFFFFA27F);
   static const _boot = Color(0xFF272738);
   static const _sole = Color(0xFF5E5E74);
   static const _eyeInk = Color(0xFF2B1712);
-  static const _iris = Color(0xFF55301F);
+  static const _iris = Color(0xFF6B3A22);
   static const _lips = Color(0xFF7A2633);
   static const _tongue = Color(0xFFF27D8D);
   static const _blush = Color(0xFFFF7A90);
@@ -1907,6 +3081,10 @@ class _ScenePainter extends CustomPainter {
     final shift = s[_P.faceShift];
     final front = 1 - shift;
     final tucked = s[_P.tucked] > 0.5;
+    // How far round she's turned (0 is facing us): her body, and her head,
+    // which can turn further on its own.
+    final bodyYaw = 0.04 + 0.58 * shift;
+    final yaw = bodyYaw + s[_P.headTurn];
 
     // Facing us, her arms and legs sit at her sides; side-on they line up.
     final nearShoulder = body(10.5 * front + 2 * shift, sh - 3.5);
@@ -1922,16 +3100,31 @@ class _ScenePainter extends CustomPainter {
         ) +
         _bootDrop;
 
-    // Her shadow on the ground (smaller and fainter the higher she is).
+    // Her shadow: a soft dark pool under her feet (smaller and fainter the
+    // higher she is), and in sunshine a longer one cast away from the sun.
     if (s[_P.bench] < 0.5 && s[_P.bed] < 0.5) {
       final lift = ((_ground - feet) / 26).clamp(0.0, 1.0);
-      canvas.drawOval(
-        Rect.fromCenter(
-          center: Offset(hip.dx, _ground + 2),
-          width: 46 * (1 - 0.4 * lift),
-          height: 7 * (1 - 0.35 * lift),
-        ),
-        _fill(_ink, 0.12 * (1 - 0.5 * lift)),
+      final sun = s[_P.sun].clamp(0.0, 1.0) * (1 - s[_P.bed]);
+      if (sun > 0.05) {
+        canvas
+          ..save()
+          ..translate(hip.dx, _ground + 1)
+          ..rotate(-0.07);
+        _shadow(
+          canvas,
+          Offset(26 + 10 * lift, -1),
+          58,
+          8,
+          0.12 * sun * (1 - 0.7 * lift),
+        );
+        canvas.restore();
+      }
+      _shadow(
+        canvas,
+        Offset(hip.dx, _ground + 1.5),
+        40 * (1 - 0.35 * lift),
+        6.4 * (1 - 0.3 * lift),
+        0.34 * (1 - 0.6 * lift),
       );
     }
 
@@ -1956,13 +3149,23 @@ class _ScenePainter extends CustomPainter {
       final puff = Color.lerp(s.bg, _ink, 0.14)!;
       for (final d in [-1.0, 1.0]) {
         for (var k = 0; k < 3; k++) {
+          final c = Offset(
+            hip.dx + d * (13 + 7 * k + 12 * (1 - dust)),
+            _ground - 1 - (2 + 2 * k) * (1 - dust),
+          );
+          final r = (4.2 - 0.9 * k) * (0.5 + 0.5 * dust);
           canvas.drawCircle(
-            Offset(
-              hip.dx + d * (13 + 7 * k + 12 * (1 - dust)),
-              _ground - 1 - (2 + 2 * k) * (1 - dust),
-            ),
-            (4.2 - 0.9 * k) * (0.5 + 0.5 * dust),
-            _fill(puff, dust),
+            c,
+            r,
+            Paint()
+              ..shader = ui.Gradient.radial(
+                c - Offset(0.3 * r, 0.4 * r),
+                r * 1.4,
+                [
+                  _lit(puff, 0.3).withValues(alpha: dust),
+                  puff.withValues(alpha: dust),
+                ],
+              ),
           );
         }
       }
@@ -1986,20 +3189,33 @@ class _ScenePainter extends CustomPainter {
       final d = _dir(a2);
       final foot = knee + d * _shin;
       final k = _bend(from, knee, foot);
-      canvas
-        ..drawPath(
-          _qPart(from, k, foot, 0, 1),
-          _line(near ? _skin : _skinShade, 6.8),
-        )
-        // Bright socks with a ribbed top.
-        ..drawPath(
-          _qPart(from, k, foot, 0.55, 1),
-          _line(near ? _sock : _sockShade, 7.4),
-        )
-        ..drawPath(
-          _qPart(from, k, foot, 0.55, 0.65),
-          _line(near ? _sockBand : _sock, 7.6),
-        );
+      // The far leg is a little in her own shadow.
+      final dim = near ? 0.0 : 0.22;
+      final shin = foot - knee;
+      _tube(
+        canvas,
+        _qPart(from, k, foot, 0, 1),
+        6.8,
+        _dark(_skin, dim),
+        foot - from,
+      );
+      // Bright socks with a ribbed top.
+      _tube(
+        canvas,
+        _qPart(from, k, foot, 0.55, 1),
+        7.4,
+        _dark(_sock, dim),
+        shin,
+        butt: true,
+      );
+      _tube(
+        canvas,
+        _qPart(from, k, foot, 0.55, 0.65),
+        7.6,
+        _dark(_sockBand, dim),
+        shin,
+        butt: true,
+      );
       // Chunky boots, toes forward (outwards when she faces us).
       _bootAt(canvas, foot, d, near || shift > 0.5 ? 1.0 : -1.0, near);
     }
@@ -2008,24 +3224,36 @@ class _ScenePainter extends CustomPainter {
       final elbow = from + _dir(a1) * _upperArm;
       final hand = elbow + _dir(a2) * _foreArm;
       final k = _bend(from, elbow, hand);
-      canvas
-        ..drawPath(
-          _qPart(from, k, hand, 0, 0.9),
-          _line(near ? _jumper : _jumperShade, 8.2),
-        )
-        // A rolled cuff, then her hand.
-        ..drawPath(
-          _qPart(from, k, hand, 0.72, 0.84),
-          _line(near ? _jumperLight : _jumper, 8.8),
-        )
-        ..drawCircle(hand, 3.9, _fill(near ? _skin : _skinShade));
+      final dim = near ? 0.0 : 0.25;
+      _tube(
+        canvas,
+        _qPart(from, k, hand, 0, 0.9),
+        8.2,
+        _dark(_jumper, dim),
+        hand - from,
+      );
+      // A rolled cuff, then her hand.
+      _tube(
+        canvas,
+        _qPart(from, k, hand, 0.72, 0.84),
+        8.8,
+        _dark(_jumperLight, dim),
+        hand - elbow,
+        butt: true,
+      );
+      _solid(
+        canvas,
+        Path()..addOval(Rect.fromCircle(center: hand, radius: 3.9)),
+        _dark(_skin, dim),
+        rim: near ? 1 : 0.4,
+      );
       return hand;
     }
 
     // Behind her: the far leg and arm, and her puff of hair.
     leg(farHip, s[_P.legFU], s[_P.legFF], near: false);
     final farHand = arm(farShoulder, s[_P.armFU], s[_P.armFF], near: false);
-    _puff(canvas, head, headAngle, shift);
+    _puff(canvas, head, headAngle, (yaw - 0.04) / 0.58);
 
     // A feeling glowing in her chest.
     final glow = s[_P.glow];
@@ -2067,13 +3295,31 @@ class _ScenePainter extends CustomPainter {
         ..quadraticBezierTo(hemMid.dx, hemMid.dy, hemBack.dx, hemBack.dy)
         ..lineTo(top1.dx, top1.dy)
         ..close();
+      final cloth = Paint()
+        ..shader = ui.Gradient.linear(
+          body(-18, -6),
+          body(18, -6),
+          [_lit(_skirt, 0.16), _skirt, _dark(_skirt, 0.3)],
+          const [0, 0.5, 1],
+        );
       canvas
-        ..drawPath(skirt, _fill(_skirt))
-        ..drawPath(skirt, _line(_skirt, 3));
+        ..drawPath(skirt, cloth)
+        ..drawPath(skirt, _line(_skirt, 3)..shader = cloth.shader);
+      if (sitting < 0.5) {
+        // Soft pleats.
+        final pleat = _line(_dark(_skirt, 0.28).withValues(alpha: 0.55), 0.9);
+        for (final f in [0.3, 0.52, 0.74]) {
+          canvas.drawLine(
+            Offset.lerp(top1, top0, f)!,
+            _qAt(hemFront, hemMid, hemBack, 1 - f),
+            pleat,
+          );
+        }
+      }
     }
 
     // The big comfy jumper: a soft bell, wider at the hem.
-    Path outline(List<double> pts, {bool shade = false}) {
+    Path outline(List<double> pts) {
       final p = Path();
       final o = body(pts[0], pts[1]);
       p.moveTo(o.dx, o.dy);
@@ -2093,41 +3339,64 @@ class _ScenePainter extends CustomPainter {
       17.5, sh - 9, 18.5, 6, 16.5, -4,
       12, -7.2, -12, -7.2, -16.5, -4,
     ]);
-    final hemLight = body(0, -8.4), hemL = body(-15.6, -3.4);
+    final hemMid = body(0, -8.4), hemL = body(-15.6, -3.4);
     final hemR = body(15.6, -3.4);
+    final fold = _line(_dark(_jumper, 0.32).withValues(alpha: 0.5), 1.1);
+    final low = _dark(_jumper, 0.5);
     canvas
-      ..drawPath(jumper, _fill(_jumper))
       ..save()
       ..clipPath(jumper)
-      // Shade on the side away from the light.
+      // A rim of sky light round the far edge, then the body of it, rounded
+      // by the light across it.
       ..drawPath(
-        outline([
-          -16.5, -4, //
-          -18.5, 6, -17.5, sh - 9, -12, sh - 1.2,
-          -10, sh - 7, -9.5, 6, -8.5, -7.2,
-        ]),
-        _fill(_jumperShade, 0.55 + 0.3 * shift),
+        jumper,
+        _fill(Color.lerp(_dark(_jumper, 0.3), _rimTint, 0.45)!),
       )
+      ..drawPath(
+        jumper.shift(const Offset(-1.3, -0.5)),
+        Paint()
+          ..shader = ui.Gradient.linear(
+            body(-19, sh * 0.45),
+            body(19, sh * 0.45),
+            [_lit(_jumper, 0.18), _jumper, _jumper, _dark(_jumper, 0.34)],
+            const [0, 0.3, 0.6, 1],
+          ),
+      )
+      // Shade low down, where it bunches over her skirt.
+      ..drawPath(
+        jumper,
+        Paint()
+          ..shader = ui.Gradient.linear(body(0, -8), body(0, 5), [
+            low.withValues(alpha: 0.45),
+            low.withValues(alpha: 0),
+          ]),
+      )
+      // Her head's shadow, falling across her chest.
+      ..drawOval(
+        Rect.fromCenter(center: body(3, sh - 1), width: 30, height: 10),
+        Paint()
+          ..color = _dark(_jumper, 0.6).withValues(alpha: 0.5)
+          ..maskFilter = _soft(2.2),
+      )
+      // Soft folds.
+      ..drawPath(_qPart(body(-10, 3), body(-11, 8), body(-7.5, 12), 0, 1), fold)
+      ..drawPath(_qPart(body(10, 2), body(11, 7), body(8, 11), 0, 1), fold)
       // A ribbed hem.
       ..drawPath(
         Path()
           ..moveTo(hemL.dx, hemL.dy)
-          ..quadraticBezierTo(hemLight.dx, hemLight.dy, hemR.dx, hemR.dy),
-        _line(_jumperLight.withValues(alpha: 0.85), 3.2),
+          ..quadraticBezierTo(hemMid.dx, hemMid.dy, hemR.dx, hemR.dy),
+        _line(_jumperLight.withValues(alpha: 0.7), 3.2),
       )
-      ..restore()
-      // Light catching the front.
-      ..drawLine(
-        body(14.6, sh - 6),
-        body(16.2, 4),
-        _line(_jumperLight.withValues(alpha: 0.5), 1.8),
-      );
-    final heartAt = body(2.5 + 6 * shift, sh * 0.5);
+      ..restore();
+    // The heart on the front wraps round her as she turns.
+    final wrap = 0.12 + bodyYaw;
+    final heartAt = body(17 * math.sin(wrap), sh * 0.5);
     canvas
       ..save()
       ..translate(heartAt.dx, heartAt.dy)
       ..rotate(lean)
-      ..scale(0.55);
+      ..scale(0.55 * math.cos(wrap), 0.55);
     _heart(canvas, 1, AppColors.white);
     canvas.restore();
 
@@ -2142,14 +3411,19 @@ class _ScenePainter extends CustomPainter {
       _blanket(canvas, hip, shoulder, knee, blanket);
     }
 
-    // A short neck, then her big head.
+    // A short neck (in the shade under her chin), then her big head.
     final skin = Color.lerp(_skin, const Color(0xFFD2553F), 0.4 * s[_P.hot])!;
-    canvas.drawLine(
-      shoulder - up * 2,
-      shoulder + headUp * 4,
-      _line(_skinShade, 7),
+    final neckFrom = shoulder - up * 2, neckTo = shoulder + headUp * 4;
+    _tube(
+      canvas,
+      Path()
+        ..moveTo(neckFrom.dx, neckFrom.dy)
+        ..lineTo(neckTo.dx, neckTo.dy),
+      7,
+      _dark(_skin, 0.3),
+      neckTo - neckFrom,
     );
-    final face = _head(canvas, head, headAngle, skin);
+    final face = _head(canvas, head, headAngle, skin, yaw);
 
     // Tears welling up, then rolling down her cheek, every two seconds.
     final tear = s[_P.tear];
@@ -2161,11 +3435,18 @@ class _ScenePainter extends CustomPainter {
         _fill(_tearBlue, 0.6 * tear),
       );
       final fade = p < 0.8 ? 1.0 : (1 - p) / 0.2;
+      final drop = start + Offset(0.6 * p, 3 + 24 * p * p);
+      final r = 1.5 + 0.9 * math.min(p * 3, 1);
       _drop(
         canvas,
-        start + Offset(0.6 * p, 3 + 24 * p * p),
-        1.5 + 0.9 * math.min(p * 3, 1),
+        drop,
+        r,
         _tearBlue.withValues(alpha: (tear * fade).clamp(0.0, 1.0)),
+      );
+      canvas.drawCircle(
+        drop + Offset(-0.35 * r, -0.4 * r),
+        0.35 * r,
+        _fill(AppColors.white, 0.8 * tear * fade),
       );
     }
 
@@ -2194,7 +3475,15 @@ class _ScenePainter extends CustomPainter {
               const Rect.fromLTRB(-3.4, -1.4, 3.4, 10.4),
               const Radius.circular(1.8),
             ),
-            _fill(const Color(0xFF9AD8FF), phone),
+            Paint()
+              ..shader = ui.Gradient.linear(
+                const Offset(0, -1.4),
+                const Offset(0, 10.4),
+                [
+                  const Color(0xFFC4EAFF).withValues(alpha: phone),
+                  const Color(0xFF7FC4F5).withValues(alpha: phone),
+                ],
+              ),
           )
           ..restore();
       }
@@ -2213,6 +3502,7 @@ class _ScenePainter extends CustomPainter {
 
   /// A chunky boot at [at] (her ankle), along the shin [d], toes to [toe].
   void _bootAt(Canvas canvas, Offset at, Offset d, double toe, bool near) {
+    final base = near ? _boot : Color.lerp(_boot, _ink, 0.4)!;
     canvas
       ..save()
       ..translate(at.dx, at.dy)
@@ -2220,17 +3510,29 @@ class _ScenePainter extends CustomPainter {
       ..scale(toe, 1)
       ..drawRRect(
         RRect.fromLTRBR(-4.4, -3.4, 9.6, 5.6, const Radius.circular(4.6)),
-        _fill(near ? _boot : Color.lerp(_boot, _ink, 0.4)!),
+        Paint()
+          ..shader = ui.Gradient.linear(
+            const Offset(0, -3.4),
+            const Offset(0, 5.6),
+            [_lit(base, 0.3), base, _dark(base, 0.2)],
+            const [0, 0.45, 1],
+          ),
       )
       ..drawRRect(
         RRect.fromLTRBR(-4.8, 4.2, 10.4, 7.2, const Radius.circular(2.4)),
-        _fill(_sole),
+        Paint()
+          ..shader = ui.Gradient.linear(
+            const Offset(0, 4.2),
+            const Offset(0, 7.2),
+            [_lit(_sole, 0.2), _dark(_sole, 0.25)],
+          ),
       )
-      // A shine on the toe, and two eyelets.
-      ..drawLine(
-        const Offset(5.6, -1.2),
-        const Offset(7.8, 0.6),
-        _line(AppColors.white.withValues(alpha: near ? 0.35 : 0.15), 1.4),
+      // A glossy shine on the toe, and two eyelets.
+      ..drawOval(
+        Rect.fromCenter(center: const Offset(6.2, -0.6), width: 3.8, height: 2),
+        Paint()
+          ..color = AppColors.white.withValues(alpha: near ? 0.5 : 0.2)
+          ..maskFilter = _soft(0.5),
       )
       ..drawCircle(const Offset(0.8, -0.8), 0.85, _fill(AppColors.white, 0.8))
       ..drawCircle(const Offset(3, 0.4), 0.85, _fill(AppColors.white, 0.8))
@@ -2239,10 +3541,11 @@ class _ScenePainter extends CustomPainter {
 
   /// Her afro puff, tied with a bright band. It trails behind when she moves
   /// up or down, and wobbles when she speeds up or stops (follow-through).
-  void _puff(Canvas canvas, Offset head, double headAngle, double shift) {
+  /// [turn]: how far round her head is turned (0 facing us, 1 to the side).
+  void _puff(Canvas canvas, Offset head, double headAngle, double turn) {
     final lift = s[_P.ponyLift], sway = s[_P.ponySway];
     final local =
-        Offset.lerp(const Offset(3, -22), const Offset(-12, -19), shift)! +
+        Offset.lerp(const Offset(3, -22), const Offset(-12, -19), turn)! +
         Offset(-1.6 * sway, -3 * lift);
     final at =
         head +
@@ -2254,39 +3557,59 @@ class _ScenePainter extends CustomPainter {
     final dir = toHead / toHead.distance;
     final across = Offset(-dir.dy, dir.dx);
     final band = at + dir * (r - 2);
-    canvas
-      ..drawOval(
-        Rect.fromCenter(
-          center: at,
-          width: 2 * r * (1 + wobble),
-          height: 2 * r * (1 - wobble),
-        ),
-        _fill(_hair),
-      )
-      ..drawArc(
-        Rect.fromCenter(
-          center: at,
-          width: 1.45 * r * (1 + wobble),
-          height: 1.45 * r * (1 - wobble),
-        ),
-        -math.pi * 0.95,
-        math.pi * 0.42,
+    final ball = Rect.fromCenter(
+      center: at,
+      width: 2 * r * (1 + wobble),
+      height: 2 * r * (1 - wobble),
+    );
+    _solid(canvas, Path()..addOval(ball), _hair, rim: 0.3);
+    // Soft curls catching the light, and a sheen.
+    final curl = _line(_hairShine.withValues(alpha: 0.45), 1.1);
+    for (final (dx, dy, a) in const [
+      (-5.0, -6.0, 0.4),
+      (2.0, -8.5, 1.4),
+      (-8.5, 0.0, -0.4),
+      (4.0, -2.0, 0.9),
+    ]) {
+      canvas.drawArc(
+        Rect.fromCircle(center: at + Offset(dx, dy), radius: 2.4),
+        a,
+        math.pi * 0.9,
         false,
-        _line(_hairShine, 1.8),
-      )
-      ..drawLine(band - across * 4.5, band + across * 4.5, _line(_sock, 3.6));
+        curl,
+      );
+    }
+    canvas.drawArc(
+      Rect.fromCenter(
+        center: at,
+        width: 1.45 * r * (1 + wobble),
+        height: 1.45 * r * (1 - wobble),
+      ),
+      -math.pi * 0.95,
+      math.pi * 0.42,
+      false,
+      _line(_hairShine, 2)..maskFilter = _soft(0.6),
+    );
+    _tube(
+      canvas,
+      Path()
+        ..moveTo(band.dx - across.dx * 4.5, band.dy - across.dy * 4.5)
+        ..lineTo(band.dx + across.dx * 4.5, band.dy + across.dy * 4.5),
+      3.8,
+      _sock,
+      across,
+    );
   }
 
-  /// Her head, turned by [angle]; returns where her mouth, nose and near
-  /// eye are.
+  /// Her head, tilted by [angle] and turned [yaw] radians round; returns
+  /// where her mouth, nose and the eye facing us most are.
   ({Offset mouth, Offset nose, Offset eye}) _head(
     Canvas canvas,
     Offset head,
     double angle,
     Color skin,
+    double yaw,
   ) {
-    final shift = s[_P.faceShift];
-    final front = 1 - shift;
     final oval = Rect.fromCenter(
       center: Offset.zero,
       width: 2 * _headW,
@@ -2295,29 +3618,70 @@ class _ScenePainter extends CustomPainter {
     canvas
       ..save()
       ..translate(head.dx, head.dy)
-      ..rotate(angle)
-      // Hair framing her face, a little fuller than her head.
-      ..drawOval(
+      ..rotate(angle);
+    // Hair framing her face, a little fuller than her head.
+    _solid(
+      canvas,
+      Path()..addOval(
         Rect.fromCenter(
-          center: Offset(-2.5 * shift, -4.5),
+          center: Offset(-5 * math.sin(yaw), -4.5),
           width: 2 * _headW + 4,
           height: 2 * _headH + 1,
         ),
-        _fill(_hair),
-      );
-    // Her right ear slips behind her head as she turns that way.
-    canvas.drawCircle(
-      Offset(_headW - 0.5 - 10 * shift, 4.5),
-      4.2,
-      _fill(_skinShade),
+      ),
+      _hair,
+      rim: 0.3,
     );
-    // Skin, with a soft shade on the side away from the light.
+    // Her ears, at the sides of her head: one turned away goes behind it.
+    void ear(double side) {
+      final a = side * math.pi / 2 + yaw;
+      final facing = math.cos(a);
+      final c = Offset((_headW - 0.5) * math.sin(a), 4.5);
+      final w = 6.0 + 2.4 * facing.abs();
+      _solid(
+        canvas,
+        Path()..addOval(Rect.fromCenter(center: c, width: w, height: 8.6)),
+        _dark(skin, 0.12),
+        rim: 0.6,
+      );
+      if (facing > 0.05) {
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: c + Offset(0.6 * math.sin(a), 0.3),
+            width: 0.42 * w,
+            height: 4.6,
+          ),
+          _fill(_dark(skin, 0.38), facing.clamp(0.0, 1.0)),
+        );
+      }
+    }
+
+    bool seen(double side) => math.cos(side * math.pi / 2 + yaw) > 0.02;
+    for (final side in [-1.0, 1.0]) {
+      if (!seen(side)) ear(side);
+    }
+
+    // Skin: lit from the top left, warming to a soft reddish shade on the
+    // far side (the way light glows through skin), with a rim of sky light.
     final skull = Path()..addOval(oval);
     canvas
-      ..drawPath(skull, _fill(Color.lerp(skin, _skinShade, 0.75)!))
       ..save()
       ..clipPath(skull)
-      ..drawOval(oval.shift(const Offset(1.6, -1.8)), _fill(skin));
+      ..drawPath(skull, _fill(Color.lerp(_dark(skin, 0.3), _rimTint, 0.35)!))
+      ..drawPath(
+        skull.shift(const Offset(-1.3, -0.6)),
+        Paint()
+          ..shader = ui.Gradient.radial(
+            const Offset(-0.32 * _headW, -0.42 * _headH),
+            1.7 * _headW,
+            [
+              _lit(skin, 0.2),
+              skin,
+              Color.lerp(skin, const Color(0xFF7A2E1E), 0.42)!,
+            ],
+            const [0, 0.45, 1],
+          ),
+      );
     // Red rising up from her chin when she's cross.
     final hot = s[_P.hot];
     if (hot > 0.01) {
@@ -2340,58 +3704,68 @@ class _ScenePainter extends CustomPainter {
           ).createShader(rise),
       );
     }
-    // Her hair over the top, with a swoop of fringe to one side.
-    canvas
-      ..drawOval(
+    // Her hair over the top with a swoop of fringe to one side, and round
+    // the sides behind the line in front of each ear (more of it comes into
+    // view at the back as she turns). It casts a soft shadow on her brow.
+    final cap = Path()
+      ..addOval(
         Rect.fromCenter(
-          center: Offset(-7 * shift, -19.5),
+          center: Offset(-14 * math.sin(yaw), -19.5),
           width: 48,
           height: 24,
         ),
-        _fill(_hair),
       )
-      ..drawOval(
+      ..addOval(
         Rect.fromCenter(
-          center: Offset(5 + 3 * shift, -12.5),
+          center: Offset(13 * math.sin(0.38 + yaw), -12.5),
           width: 20,
           height: 12,
         ),
-        _fill(_hair),
       );
-    // The back of her head, coming into view as she turns.
+    for (final side in [-1.0, 1.0]) {
+      final line = Path();
+      for (var j = 0; j <= 12; j++) {
+        final y = -_headH + j * (_headH + 7) / 12;
+        final f = math.sqrt(math.max(0.0, 1 - (y / _headH) * (y / _headH)));
+        final x = _headW * f * math.sin(side * 1.3 + yaw);
+        j == 0 ? line.moveTo(x, y) : line.lineTo(x, y);
+      }
+      line
+        ..lineTo(side * (_headW + 6), 7)
+        ..lineTo(side * (_headW + 6), -_headH - 6)
+        ..close();
+      cap.addPath(line, Offset.zero);
+    }
     canvas
-      ..drawOval(
-        Rect.fromCenter(
-          center: Offset(-20 - 10 * front, 1),
-          width: 20,
-          height: 36,
-        ),
-        _fill(_hair),
+      ..drawPath(
+        cap.shift(const Offset(1.2, 2.4)),
+        Paint()
+          ..color = Color.lerp(skin, _shadeTint, 0.55)!.withValues(alpha: 0.45)
+          ..maskFilter = _soft(1.6),
+      )
+      ..drawPath(
+        cap,
+        Paint()
+          ..shader = ui.Gradient.radial(
+            const Offset(-8, -24),
+            34,
+            [_lit(_hair, 0.2), _hair, _dark(_hair, 0.3)],
+            const [0, 0.5, 1],
+          ),
       )
       ..restore();
-    // Her left ear, moving in towards her cheek as she turns.
-    final ear = Offset(-_headW + 0.5 + 9 * shift, 4.5);
-    canvas
-      ..drawOval(
-        Rect.fromCenter(center: ear, width: 8.4 - 1.4 * shift, height: 8.4),
-        _fill(_skinShade),
-      )
-      ..drawOval(
-        Rect.fromCenter(
-          center: ear + const Offset(0.6, 0),
-          width: 3.6,
-          height: 4.8,
-        ),
-        _fill(skin, shift),
-      );
+    for (final side in [-1.0, 1.0]) {
+      if (seen(side)) ear(side);
+    }
+    // A sheen on her hair, on the side towards the light.
     canvas.drawArc(
-      Rect.fromCircle(center: const Offset(-2, -2), radius: 18.5),
-      -math.pi * 0.8,
+      Rect.fromCircle(center: Offset(-2 - 4 * math.sin(yaw), -2), radius: 18.5),
+      -math.pi * 0.84,
       math.pi * 0.3,
       false,
-      _line(_hairShine, 1.8),
+      _line(_hairShine, 2.2)..maskFilter = _soft(0.7),
     );
-    final f = _face(canvas, skin);
+    final f = _face(canvas, skin, yaw);
     canvas.restore();
     Offset world(Offset o) => head + _rot(o, angle);
     return (mouth: world(f.mouth), nose: world(f.nose), eye: world(f.eye));
@@ -2407,17 +3781,29 @@ class _ScenePainter extends CustomPainter {
     const teal = Color(0xFF6CC3B5);
     final stripe = _line(const Color(0xFFC9EEE7).withValues(alpha: a), 3);
     if (s[_P.tucked] > 0.5) {
-      // Lying down: tucked in from her chest to her toes.
+      // Lying down: tucked in from her chest to her toes, in soft folds.
+      final cover = RRect.fromLTRBR(
+        hip.dx - 30,
+        hip.dy - 15,
+        158,
+        hip.dy + 16,
+        const Radius.circular(11),
+      );
+      final fold = _line(_dark(teal, 0.3).withValues(alpha: 0.4 * a), 1.2);
       canvas
         ..drawRRect(
-          RRect.fromLTRBR(
-            hip.dx - 30,
-            hip.dy - 15,
-            158,
-            hip.dy + 16,
-            const Radius.circular(11),
-          ),
-          _fill(teal, a),
+          cover,
+          Paint()
+            ..shader = ui.Gradient.linear(
+              Offset(0, cover.top),
+              Offset(0, cover.bottom),
+              [
+                _lit(teal, 0.22).withValues(alpha: a),
+                teal.withValues(alpha: a),
+                _dark(teal, 0.3).withValues(alpha: a),
+              ],
+              const [0, 0.4, 1],
+            ),
         )
         ..drawLine(
           Offset(hip.dx - 22, hip.dy - 7),
@@ -2429,6 +3815,18 @@ class _ScenePainter extends CustomPainter {
           Offset(150, hip.dy + 1),
           stripe,
         );
+      for (final x in [hip.dx + 10, hip.dx + 44, 136.0]) {
+        canvas.drawPath(
+          _qPart(
+            Offset(x, hip.dy - 12),
+            Offset(x + 6, hip.dy),
+            Offset(x + 2, hip.dy + 13),
+            0,
+            1,
+          ),
+          fold,
+        );
+      }
       return;
     }
     // Sitting: wrapped round her shoulders and over her lap.
@@ -2449,14 +3847,12 @@ class _ScenePainter extends CustomPainter {
         shoulder.dy + 2,
       )
       ..close();
-    canvas
-      ..drawPath(wrap, _fill(teal, a))
-      ..drawPath(wrap, _line(teal.withValues(alpha: a), 3))
-      ..drawLine(
-        Offset.lerp(shoulder, hip, 0.55)! + const Offset(-12, 0),
-        Offset.lerp(shoulder, knee, 0.6)! + const Offset(7, 0),
-        stripe,
-      );
+    _solid(canvas, wrap, teal, alpha: a);
+    canvas.drawLine(
+      Offset.lerp(shoulder, hip, 0.55)! + const Offset(-12, 0),
+      Offset.lerp(shoulder, knee, 0.6)! + const Offset(7, 0),
+      stripe,
+    );
   }
 
   void _book(Canvas canvas, Offset c, double a) {
@@ -2468,7 +3864,10 @@ class _ScenePainter extends CustomPainter {
       ..close();
     for (final side in [-1.0, 1.0]) {
       canvas
-        ..drawPath(page(side), _fill(AppColors.white, a))
+        ..drawPath(
+          page(side),
+          _fill(side < 0 ? AppColors.white : const Color(0xFFEDE8F7), a),
+        )
         ..drawPath(
           page(side),
           _line(AppColors.lavender.withValues(alpha: a), 1.8),
@@ -2477,12 +3876,23 @@ class _ScenePainter extends CustomPainter {
   }
 
   /// Draws her face in head coordinates (x to her front, y down, centred on
-  /// her head); returns where her mouth, nose and near eye are.
-  ({Offset mouth, Offset nose, Offset eye}) _face(Canvas canvas, Color skin) {
-    final shift = s[_P.faceShift];
+  /// her head), laid on her round head turned [yaw] radians; returns where
+  /// her mouth, nose and the eye facing us most are.
+  ({Offset mouth, Offset nose, Offset eye}) _face(
+    Canvas canvas,
+    Color skin,
+    double yaw,
+  ) {
     const ey = 4.0;
-    final x1 = -7.6 + 10.6 * shift, x2 = 7.6 + 6.8 * shift;
-    final cx = (x1 + x2) / 2;
+    // Where the point [a] radians round her face from the middle, at
+    // height [y] and [out] proud of it, lands across; and how squarely it
+    // faces us (1), side-on (0) or away (below 0).
+    (double, double) on(double a, double y, [double out = 0]) {
+      final h = y / (_headH + out);
+      final r = (_headW + out) * math.sqrt(math.max(0.0, 1 - h * h));
+      return (r * math.sin(a + yaw), math.cos(a + yaw));
+    }
+
     final wide = s[_P.eyesWide];
     final brow = s[_P.brow].clamp(0.0, 1.0);
     final smile = s[_P.smile];
@@ -2497,77 +3907,104 @@ class _ScenePainter extends CustomPainter {
     ].map((c) => _Stage._bell(sec, c, 0.05)).reduce(math.max);
     final lid = (s[_P.eyes] * (1 - blink)).clamp(0.0, 1.0);
 
-    // Rosy cheeks.
-    for (final (x, far) in [(x1 - 2.6, true), (x2 + 2.4, false)]) {
+    // Rosy cheeks, soft-edged.
+    for (final a in [-0.66, 0.66]) {
+      final (x, k) = on(a, ey + 6.4);
+      if (k < 0.12) continue;
       canvas.drawOval(
         Rect.fromCenter(
           center: Offset(x, ey + 6.4),
-          width: 7.4 * (far ? 1 - 0.35 * shift : 1.0),
-          height: 4,
+          width: 7.8 * k,
+          height: 4.4,
         ),
-        _fill(_blush, 0.4 + 0.3 * hot),
+        Paint()
+          ..color = _blush.withValues(
+            alpha: (0.5 + 0.3 * hot) * math.min(1.0, 2 * k),
+          )
+          ..maskFilter = _soft(1.2),
       );
     }
 
-    // Big eyes, with a sparkle in each.
-    final rx0 = 4.3 * (1 + 0.12 * wide), ry = 5.3 * (1 + 0.12 * wide);
-    for (final (x, far) in [(x1, true), (x2, false)]) {
-      final rx = rx0 * (far ? 1 - 0.28 * shift : 1.0);
-      final inner = cx > x ? 1.0 : -1.0;
+    // Big glossy eyes, each turned with her head (the one nearer her
+    // turning side narrows as it goes round).
+    final (x1, k1) = on(-0.39, ey);
+    final (x2, k2) = on(0.39, ey);
+    final rx = 4.3 * (1 + 0.12 * wide), ry = 5.3 * (1 + 0.12 * wide);
+    final lidSkin = Color.lerp(skin, _skinShade, 0.25)!;
+    for (final (x, k, inner) in [(x1, k1, 1.0), (x2, k2, -1.0)]) {
+      if (k < 0.12) continue;
+      canvas
+        ..save()
+        ..translate(x, ey)
+        ..scale(0.25 + 0.75 * k, 1);
       if (lid < 0.12 || joy > 0.5) {
         // Shut: a happy arc when she's beaming, a soft sleepy curve else.
         final happy = joy > 0.5;
-        canvas.drawPath(
-          Path()
-            ..moveTo(x - rx, ey + (happy ? 1.5 : 0))
-            ..quadraticBezierTo(
-              x,
-              ey + (happy ? -4.8 : 3.8),
-              x + rx,
-              ey + (happy ? 1.5 : 0),
-            ),
-          _line(_eyeInk, 2),
-        );
+        canvas
+          ..drawPath(
+            Path()
+              ..moveTo(-rx, happy ? 1.5 : 0)
+              ..quadraticBezierTo(0, happy ? -4.8 : 3.8, rx, happy ? 1.5 : 0),
+            _line(_eyeInk, 2),
+          )
+          ..restore();
         continue;
       }
       final eye = Rect.fromCenter(
-        center: Offset(x, ey),
+        center: Offset.zero,
         width: 2 * rx,
         height: 2 * ry,
       );
       final ball = Path()..addOval(eye);
       final pr = 3.4 * (1 - 0.25 * wide);
-      final pc = Offset(
-        x + 1.5 * s[_P.lookX] + (far ? 0 : 0.4 * shift),
-        ey + 0.6 + 1.5 * s[_P.lookY],
-      );
+      final pc = Offset(1.5 * s[_P.lookX], 0.6 + 1.5 * s[_P.lookY]);
       canvas
         ..save()
         ..clipPath(ball)
-        ..drawPath(ball, _fill(AppColors.white))
-        ..drawCircle(pc, pr, _fill(_iris))
-        ..drawCircle(pc, pr * 0.6, _fill(_eyeInk))
+        // The white, shadowed under the lid.
+        ..drawPath(
+          ball,
+          Paint()
+            ..shader = ui.Gradient.linear(
+              Offset(0, -ry),
+              Offset(0, ry),
+              [const Color(0xFFCFC6E2), AppColors.white, AppColors.white],
+              const [0, 0.45, 1],
+            ),
+        )
+        // The iris: dark at its rim, glowing warm low down where the light
+        // comes through it.
         ..drawCircle(
-          pc + Offset(-pr * 0.36, -pr * 0.42),
-          pr * 0.38,
+          pc,
+          pr,
+          Paint()
+            ..shader = ui.Gradient.radial(
+              pc + Offset(0, 0.45 * pr),
+              1.2 * pr,
+              [const Color(0xFFB27444), _iris, const Color(0xFF26120A)],
+              const [0, 0.55, 1],
+            ),
+        )
+        ..drawCircle(pc, 0.55 * pr, _fill(_eyeInk))
+        // Two catchlights: a big soft one, a little sharp one.
+        ..drawOval(
+          Rect.fromCenter(
+            center: pc + Offset(-0.38 * pr, -0.45 * pr),
+            width: 0.9 * pr,
+            height: 0.75 * pr,
+          ),
           _fill(AppColors.white),
         )
         ..drawCircle(
-          pc + Offset(pr * 0.42, pr * 0.4),
-          pr * 0.17,
-          _fill(AppColors.white),
+          pc + Offset(0.45 * pr, 0.42 * pr),
+          0.18 * pr,
+          _fill(AppColors.white, 0.9),
         );
       // Her lid: lower when she's sleepy, slanted when she's sad or cross.
-      final top = ey - ry - 0.5;
+      final top = -ry - 0.5;
       final shut = 2 * ry * (1 - lid);
-      final pin = Offset(
-        x + inner * rx * 1.3,
-        top + shut + 2 * ry * 0.5 * brow,
-      );
-      final pout = Offset(
-        x - inner * rx * 1.3,
-        top + shut + 2 * ry * 0.42 * woe,
-      );
+      final pin = Offset(inner * rx * 1.3, top + shut + 2 * ry * 0.5 * brow);
+      final pout = Offset(-inner * rx * 1.3, top + shut + 2 * ry * 0.42 * woe);
       final covered = pin.dy + pout.dy - 2 * top > 0.8;
       if (covered) {
         canvas
@@ -2578,7 +4015,7 @@ class _ScenePainter extends CustomPainter {
               ..lineTo(pout.dx, top - 2)
               ..lineTo(pin.dx, top - 2)
               ..close(),
-            _fill(skin),
+            _fill(lidSkin),
           )
           ..drawLine(pin, pout, _line(_eyeInk, 1.9));
       }
@@ -2594,46 +4031,72 @@ class _ScenePainter extends CustomPainter {
             _line(_eyeInk, 1.8),
           )
           ..drawLine(
-            Offset(x - inner * rx * 0.9, ey - ry * 0.5),
-            Offset(x - inner * (rx + 1.9), ey - ry * 0.95),
+            Offset(-inner * rx * 0.9, -ry * 0.5),
+            Offset(-inner * (rx + 1.9), -ry * 0.95),
             _line(_eyeInk, 1.5),
           );
       }
+      canvas.restore();
     }
 
     // Brows: drawn down hard when she's cross, up in the middle when sad.
-    for (final (x, far) in [(x1, true), (x2, false)]) {
-      final inner = cx > x ? 1.0 : -1.0;
-      final w = 3.8 * (far ? 1 - 0.3 * shift : 1.0);
+    for (final (a, inner) in [(-0.4, 1.0), (0.4, -1.0)]) {
       final y = ey - ry - 3.6 - 1.4 * wide;
-      final a = Offset(x + inner * w, y + 2.8 * brow - 2.6 * woe);
-      final b = Offset(x - inner * w, y - 1.0 * brow + 0.8 * woe);
-      final mid = (a + b) / 2 + const Offset(0, -1.3);
+      final (x, k) = on(a, y);
+      if (k < 0.12) continue;
+      final w = 3.8 * (0.25 + 0.75 * k);
+      final p = Offset(x + inner * w, y + 2.8 * brow - 2.6 * woe);
+      final q = Offset(x - inner * w, y - 1.0 * brow + 0.8 * woe);
+      final mid = (p + q) / 2 + const Offset(0, -1.3);
       canvas.drawPath(
         Path()
-          ..moveTo(a.dx, a.dy)
-          ..quadraticBezierTo(mid.dx, mid.dy, b.dx, b.dy),
+          ..moveTo(p.dx, p.dy)
+          ..quadraticBezierTo(mid.dx, mid.dy, q.dx, q.dy),
         _line(_hair, 2.3),
       );
     }
 
-    // A button nose (pink and sore when she's poorly).
+    // A button nose standing out from her face, with a little shadow under
+    // it (pink and sore when she's poorly).
     final sore = s[_P.redNose];
-    final nose = Offset(1.2 + 11.5 * shift, ey + 5.6);
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: nose,
-        width: 3.4 + 1.6 * sore,
-        height: 2.5 + 1.2 * sore,
-      ),
-      _fill(
-        Color.lerp(_skinShade, const Color(0xFFE5584F), sore)!,
-        0.75 + 0.25 * sore,
-      ),
-    );
+    final (nx, _) = on(0, ey + 5.6, 1.6);
+    final nose = Offset(nx, ey + 5.6);
+    final nw = 3.6 + 1.6 * sore, nh = 2.7 + 1.2 * sore;
+    final noseTone = Color.lerp(
+      Color.lerp(skin, _skinShade, 0.3)!,
+      const Color(0xFFE5584F),
+      sore,
+    )!;
+    canvas
+      ..drawOval(
+        Rect.fromCenter(
+          center: nose + const Offset(1.2, 1.5),
+          width: nw,
+          height: 0.8 * nh,
+        ),
+        Paint()
+          ..color = Color.lerp(skin, _shadeTint, 0.5)!.withValues(alpha: 0.4)
+          ..maskFilter = _soft(0.7),
+      )
+      ..drawOval(
+        Rect.fromCenter(center: nose, width: nw, height: nh),
+        Paint()
+          ..shader = ui.Gradient.radial(
+            nose + Offset(-0.3 * nw, -0.35 * nh),
+            nw,
+            [_lit(noseTone, 0.35), noseTone, _dark(noseTone, 0.3)],
+            const [0, 0.5, 1],
+          ),
+      )
+      ..drawCircle(
+        nose + Offset(-0.25 * nw, -0.25 * nh),
+        0.55,
+        _fill(AppColors.white, 0.55),
+      );
 
-    final mx = 1.0 + 9.0 * shift, my = ey + 8.4;
-    final mw = 7.0 * (1 - 0.15 * shift);
+    final my = ey + 8.4;
+    final (mx, mk) = on(0, my, 0.5);
+    final mw = 7.0 * (0.55 + 0.45 * mk.clamp(0.0, 1.0));
     final talk = s[_P.mouthOpen];
     if (talk > 0.12) {
       // A yawn, a sneeze, or talking.
@@ -2737,7 +4200,7 @@ class _ScenePainter extends CustomPainter {
     return (
       mouth: Offset(mx + 4, my),
       nose: nose + const Offset(1.5, 0),
-      eye: Offset(x2 + 0.5, ey + ry - 0.5),
+      eye: Offset((k1 >= k2 ? x1 : x2) + 0.5, ey + ry - 0.5),
     );
   }
 

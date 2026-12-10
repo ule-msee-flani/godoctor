@@ -6,6 +6,7 @@
 //       [--dart-define=ONLY=celebrate,sadRain] [--dart-define=FRAMES=6]
 //       [--dart-define=GRID=1500]   (every scene at 1.5 s, on one sheet)
 //       [--dart-define=TAP=true]    (tap her, frames over her reaction)
+//       [--dart-define=CROP=160,50,80,80]   (close up: x,y,w,h of a frame)
 //
 // Writes <folder>/<scene>.png: one row of FRAMES frames spread over the loop.
 // It's a "test" only because that's the easiest way to get dart:ui drawing
@@ -31,6 +32,10 @@ const _tap = bool.fromEnvironment('TAP');
 
 /// One frame, in logical pixels (drawn at 2x).
 const _w = 320.0, _h = 240.0;
+
+/// With `CROP=x,y,w,h` (logical pixels of a frame), each frame is just
+/// that part, blown up to a frame's height: for checking faces up close.
+const _crop = String.fromEnvironment('CROP');
 
 void main() {
   testWidgets('render scenes', (tester) async {
@@ -71,6 +76,14 @@ void main() {
       }
       if (_tap) await tester.tap(find.byType(StickScene));
       final span = _tap ? 800 : 4000;
+      final crop = _crop.isEmpty
+          ? const Rect.fromLTWH(0, 0, _w, _h)
+          : (() {
+              final v = _crop.split(',').map(double.parse).toList();
+              return Rect.fromLTWH(v[0], v[1], v[2], v[3]);
+            })();
+      final zoom = 2 * _h / crop.height;
+      final tileW = crop.width * zoom;
       for (var f = 0; f < _frames; f++) {
         // Spread over the loop (or the reaction), starting a little in.
         await tester.pump(
@@ -81,7 +94,7 @@ void main() {
         final boundary =
             key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
         images.add(
-          await tester.runAsync(() => boundary.toImage(pixelRatio: 2))
+          await tester.runAsync(() => boundary.toImage(pixelRatio: zoom))
               as ui.Image,
         );
       }
@@ -89,10 +102,20 @@ void main() {
         final rec = ui.PictureRecorder();
         final canvas = Canvas(rec);
         for (var i = 0; i < images.length; i++) {
-          canvas.drawImage(images[i], Offset(i * _w * 2 + i * 8, 0), Paint());
+          canvas.drawImageRect(
+            images[i],
+            Rect.fromLTWH(
+              crop.left * zoom,
+              crop.top * zoom,
+              crop.width * zoom,
+              crop.height * zoom,
+            ),
+            Rect.fromLTWH(i * (tileW + 8), 0, tileW, _h * 2),
+            Paint()..filterQuality = FilterQuality.medium,
+          );
         }
         final sheet = await rec.endRecording().toImage(
-          (images.length * (_w * 2 + 8)).round(),
+          (images.length * (tileW + 8)).round(),
           (_h * 2).round(),
         );
         return sheet.toByteData(format: ui.ImageByteFormat.png);
