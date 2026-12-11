@@ -1,0 +1,3 @@
+A new video call design: the other person fills the screen and your camera floats in a small window you can drag to any corner
+Tap the small window to swap who fills the screen, and switch between your front and back cameras to show the doctor something up close
+See who is talking, who is muted and how good your connection is, and tap the video to hide the buttons and just see each other
