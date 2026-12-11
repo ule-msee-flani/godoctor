@@ -226,6 +226,25 @@ class _FloatingWindow extends StatelessWidget {
                       : call.remoteCameraOff,
                   avatar: 24,
                   video: room?.otherVideoView(),
+                  speaking: room?.otherSpeaking ?? false,
+                ),
+              ),
+            ),
+            // Shade at the top and bottom so the timer and name read.
+            const IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Color(0x66000000),
+                      Color(0x00000000),
+                      Color(0x00000000),
+                      Color(0x99000000),
+                    ],
+                    stops: [0, 0.3, 0.6, 1],
+                  ),
                 ),
               ),
             ),

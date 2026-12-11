@@ -62,6 +62,8 @@ class CallRoom extends ChangeNotifier {
   bool _camera;
   bool _speaker;
   bool? _speakerSet;
+  bool _back = false;
+  lk.VideoParameters _video = _sharp;
 
   lk.Room? _room;
   lk.EventsListener<lk.RoomEvent>? _events;
@@ -141,6 +143,35 @@ class CallRoom extends ChangeNotifier {
       link == CallLink.live &&
       other?.connectionQuality == lk.ConnectionQuality.poor;
 
+  /// My connection as 0 (lost) to 3 (excellent) bars; null before LiveKit
+  /// has measured it.
+  int? get signal => !isLive
+      ? null
+      : switch (_room?.localParticipant?.connectionQuality) {
+          lk.ConnectionQuality.excellent => 3,
+          lk.ConnectionQuality.good => 2,
+          lk.ConnectionQuality.poor => 1,
+          lk.ConnectionQuality.lost => 0,
+          _ => null,
+        };
+
+  bool get otherSpeaking => isLive && (other?.isSpeaking ?? false);
+
+  bool get selfSpeaking =>
+      isLive && (_room?.localParticipant?.isSpeaking ?? false);
+
+  /// They're connected with their microphone off.
+  bool get otherMuted {
+    final p = other;
+    return isLive && p != null && !p.isMicrophoneEnabled();
+  }
+
+  /// The back camera is in use (front by default).
+  bool get facingBack => _back;
+
+  /// My camera is on and can be switched.
+  bool get canFlip => isLive && canUseCamera && selfVideo != null;
+
   /// The other person's video filling its box, or null without one.
   Widget? otherVideoView() {
     final track = otherVideo;
@@ -152,13 +183,15 @@ class CallRoom extends ChangeNotifier {
     );
   }
 
-  /// My camera for the self-view (mirrored, as in a mirror), or null.
+  /// My camera for the self-view (the front camera mirrored, as in a
+  /// mirror; the back camera as it is), or null.
   Widget? selfVideoView() {
     final track = selfVideo;
     if (track == null) return null;
     return lk.VideoTrackRenderer(
       track,
-      key: ObjectKey(track),
+      // A new view after switching cameras, so the mirroring follows.
+      key: ValueKey('${identityHashCode(track)}-$_back'),
       fit: lk.VideoViewFit.cover,
     );
   }
@@ -236,12 +269,12 @@ class CallRoom extends ChangeNotifier {
 
     // The size goes to the camera and the bit rate to the encoder: LiveKit
     // takes the encoder's limits from the publish options only.
-    final video = lowData ? _saver : _sharp;
+    final video = _video = lowData ? _saver : _sharp;
     final room = lk.Room(
       roomOptions: lk.RoomOptions(
         adaptiveStream: true,
         dynacast: true,
-        defaultCameraCaptureOptions: lk.CameraCaptureOptions(params: video),
+        defaultCameraCaptureOptions: _cameraOptions(),
         defaultVideoPublishOptions: lk.VideoPublishOptions(
           videoEncoding: video.encoding,
           videoSimulcastLayers: lowData ? _saverCopies : _sharpCopies,
@@ -312,6 +345,35 @@ class CallRoom extends ChangeNotifier {
     _changed();
   }
 
+  /// Switch between the front and back cameras.
+  void flipCamera() {
+    if (!canFlip) return;
+    _back = !_back;
+    _changed();
+    _devices = _devices.then((_) async {
+      final me = _room?.localParticipant;
+      if (me == null || _disposed) return;
+      lk.LocalVideoTrack? track;
+      for (final pub in me.videoTrackPublications) {
+        if (pub.source == lk.TrackSource.camera) track = pub.track;
+      }
+      try {
+        await track?.setCameraPosition(
+          _back ? lk.CameraPosition.back : lk.CameraPosition.front,
+        );
+      } catch (_) {
+        _back = !_back;
+        deviceProblem = 'Could not switch the camera.';
+      }
+      _changed();
+    });
+  }
+
+  lk.CameraCaptureOptions _cameraOptions() => lk.CameraCaptureOptions(
+    params: _video,
+    cameraPosition: _back ? lk.CameraPosition.back : lk.CameraPosition.front,
+  );
+
   /// One device change at a time, in order.
   void _queueDevices() {
     _devices = _devices.then((_) => _applyDevices());
@@ -329,7 +391,10 @@ class CallRoom extends ChangeNotifier {
     }
     if (canUseCamera) {
       try {
-        await me.setCameraEnabled(_camera);
+        await me.setCameraEnabled(
+          _camera,
+          cameraCaptureOptions: _cameraOptions(),
+        );
       } catch (_) {
         cameraFailed = _camera;
       }

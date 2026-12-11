@@ -412,6 +412,13 @@ class _PatientCallScreenState extends ConsumerState<PatientCallScreen> {
                     selfVideo: room?.selfVideoView(),
                     live: room?.isLive ?? false,
                     connection: callLinkNotice(room, doctorName),
+                    otherSpeaking: room?.otherSpeaking ?? false,
+                    selfSpeaking: room?.selfSpeaking ?? false,
+                    otherMuted: room?.otherMuted ?? false,
+                    signal: room?.signal,
+                    onFlipCamera: room != null && room.canFlip
+                        ? room.flipCamera
+                        : null,
                     otherPhotoUrl: doctorPhoto,
                     selfPhotoUrl: myPhoto,
                     startWithCameraOff: cameraOff,
