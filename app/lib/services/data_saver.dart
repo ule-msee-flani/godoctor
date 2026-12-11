@@ -33,12 +33,19 @@ class DataSaver extends StateNotifier<bool> {
   }
 }
 
-/// Rough mobile data used by a consultation, for the waiting room hint.
-/// Each camera is capped at 200 kbps (CallRoom): with its voice and the
-/// network's overhead about 1.8 MB a minute; a voice alone about 0.25 MB.
-String estimateCallData({required bool myVideo, required bool theirVideo}) {
+/// The most mobile data a consultation can use, for the waiting room hint
+/// (calls send less when the network is slow). A camera sends at most
+/// 600 kbps (CallRoom): with its voice and the network's overhead about
+/// 5 MB a minute. With Data saver it sends 220 kbps (2 MB a minute) and
+/// takes at most 300 kbps (2.6 MB). A voice alone is about 0.25 MB a minute.
+String estimateCallData({
+  required bool myVideo,
+  required bool theirVideo,
+  bool lowData = false,
+}) {
   const minutes = 10;
-  final perMinute = (myVideo ? 1.8 : 0.25) + (theirVideo ? 1.8 : 0.25);
-  final mb = (perMinute * minutes).round();
-  return 'About $mb MB for 10 minutes';
+  final sent = myVideo ? (lowData ? 2.0 : 5.0) : 0.25;
+  final received = theirVideo ? (lowData ? 2.6 : 5.0) : 0.25;
+  final mb = ((sent + received) * minutes).round();
+  return 'Up to $mb MB for 10 minutes';
 }

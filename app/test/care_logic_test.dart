@@ -296,11 +296,15 @@ void main() {
   test('data estimate for the waiting room', () {
     expect(
       estimateCallData(myVideo: true, theirVideo: true),
-      'About 36 MB for 10 minutes',
+      'Up to 100 MB for 10 minutes',
     );
     expect(
       estimateCallData(myVideo: false, theirVideo: false),
-      'About 5 MB for 10 minutes',
+      'Up to 5 MB for 10 minutes',
+    );
+    expect(
+      estimateCallData(myVideo: true, theirVideo: true, lowData: true),
+      'Up to 46 MB for 10 minutes',
     );
   });
 

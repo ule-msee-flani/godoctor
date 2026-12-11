@@ -349,6 +349,7 @@ class _PatientCallScreenState extends ConsumerState<PatientCallScreen> {
                       doctorAvatar: doctor?.avatarPath,
                       doctorVideo: doctorVideo,
                       myCameraOff: cameraOff,
+                      lowData: ref.watch(dataSaverProvider),
                       onCameraChanged: (off) {
                         setState(() => _myCameraOff = off);
                         _calls.setCameraOff(off);
@@ -536,6 +537,7 @@ class _WaitingRoom extends StatefulWidget {
     required this.doctorAvatar,
     required this.doctorVideo,
     required this.myCameraOff,
+    required this.lowData,
     required this.onCameraChanged,
     required this.onLeave,
   });
@@ -544,6 +546,7 @@ class _WaitingRoom extends StatefulWidget {
   final String? doctorAvatar;
   final bool doctorVideo;
   final bool myCameraOff;
+  final bool lowData;
   final ValueChanged<bool> onCameraChanged;
   final VoidCallback onLeave;
 
@@ -643,6 +646,7 @@ class _WaitingRoomState extends State<_WaitingRoom>
                       estimateCallData(
                         myVideo: !widget.myCameraOff,
                         theirVideo: widget.doctorVideo,
+                        lowData: widget.lowData,
                       ),
                       style: theme.bodySmall,
                     ),

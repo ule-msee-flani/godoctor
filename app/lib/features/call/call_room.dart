@@ -50,7 +50,7 @@ class CallRoom extends ChangeNotifier {
   /// Whose picture fills the screen: 'doctor' or 'patient'.
   final String otherRole;
 
-  /// Data saver: send a smaller picture.
+  /// Data saver: send a smaller picture and ask for a smaller one.
   final bool lowData;
 
   /// Family members listen in: microphone only.
@@ -131,6 +131,16 @@ class CallRoom extends ChangeNotifier {
   /// They're connected but their camera is off.
   bool get otherCameraOff => isLive && other != null && otherVideo == null;
 
+  /// LiveKit rates my connection as poor right now.
+  bool get myLinkWeak =>
+      link == CallLink.live &&
+      _room?.localParticipant?.connectionQuality == lk.ConnectionQuality.poor;
+
+  /// LiveKit rates the other person's connection as poor right now.
+  bool get otherLinkWeak =>
+      link == CallLink.live &&
+      other?.connectionQuality == lk.ConnectionQuality.poor;
+
   /// The other person's video filling its box, or null without one.
   Widget? otherVideoView() {
     final track = otherVideo;
@@ -162,18 +172,39 @@ class CallRoom extends ChangeNotifier {
     }
   }
 
-  /// The camera, sized for mobile data: about 1.5 MB a minute (see
-  /// estimateCallData). A face at 360p stays clear at this rate.
-  static const _video = lk.VideoParameters(
-    dimensions: lk.VideoDimensionsPresets.h360_169,
-    encoding: lk.VideoEncoding(maxBitrate: 200 * 1000, maxFramerate: 15),
+  /// The camera: 540p at 20 frames a second, sent with 360p and 180p copies.
+  /// WebRTC lowers the picture by itself when the network can't carry it,
+  /// and each viewer gets the sharpest copy their own connection allows, so
+  /// a weak network falls back to a smaller copy instead of freezing, and
+  /// the top copy only costs data when there's room for it (at most about
+  /// 5 MB a minute, see estimateCallData).
+  static const _sharp = lk.VideoParameters(
+    dimensions: lk.VideoDimensionsPresets.h540_169,
+    encoding: lk.VideoEncoding(maxBitrate: 600 * 1000, maxFramerate: 20),
   );
+  static const _sharpCopies = [
+    lk.VideoParameters(
+      dimensions: lk.VideoDimensionsPresets.h180_169,
+      encoding: lk.VideoEncoding(maxBitrate: 100 * 1000, maxFramerate: 15),
+    ),
+    lk.VideoParameters(
+      dimensions: lk.VideoDimensionsPresets.h360_169,
+      encoding: lk.VideoEncoding(maxBitrate: 300 * 1000, maxFramerate: 20),
+    ),
+  ];
 
-  /// Data saver: a smaller picture, about 0.75 MB a minute.
-  static const _lowDataVideo = lk.VideoParameters(
-    dimensions: lk.VideoDimensionsPresets.h180_169,
-    encoding: lk.VideoEncoding(maxBitrate: 100 * 1000, maxFramerate: 12),
+  /// Data saver: 360p at 15 frames with a 180p copy, at most about 2 MB a
+  /// minute.
+  static const _saver = lk.VideoParameters(
+    dimensions: lk.VideoDimensionsPresets.h360_169,
+    encoding: lk.VideoEncoding(maxBitrate: 220 * 1000, maxFramerate: 15),
   );
+  static const _saverCopies = [
+    lk.VideoParameters(
+      dimensions: lk.VideoDimensionsPresets.h180_169,
+      encoding: lk.VideoEncoding(maxBitrate: 80 * 1000, maxFramerate: 12),
+    ),
+  ];
 
   /// WebRTC's options can only be set before it starts, once per app run.
   static Future<void>? _sdkReady;
@@ -203,12 +234,17 @@ class CallRoom extends ChangeNotifier {
       return;
     }
 
+    // The size goes to the camera and the bit rate to the encoder: LiveKit
+    // takes the encoder's limits from the publish options only.
+    final video = lowData ? _saver : _sharp;
     final room = lk.Room(
       roomOptions: lk.RoomOptions(
         adaptiveStream: true,
         dynacast: true,
-        defaultCameraCaptureOptions: lk.CameraCaptureOptions(
-          params: lowData ? _lowDataVideo : _video,
+        defaultCameraCaptureOptions: lk.CameraCaptureOptions(params: video),
+        defaultVideoPublishOptions: lk.VideoPublishOptions(
+          videoEncoding: video.encoding,
+          videoSimulcastLayers: lowData ? _saverCopies : _sharpCopies,
         ),
       ),
     );
@@ -231,11 +267,22 @@ class CallRoom extends ChangeNotifier {
       ..on<lk.RoomReconnectingEvent>((_) => _set(CallLink.reconnecting))
       ..on<lk.RoomReconnectedEvent>((_) => _set(CallLink.live))
       ..on<lk.RoomDisconnectedEvent>(_disconnected)
+      ..on<lk.TrackSubscribedEvent>((e) => _limitIncoming(e.publication))
       ..listen((_) => _changed());
     room.addListener(_changed);
+    for (final p in room.remoteParticipants.values) {
+      p.videoTrackPublications.forEach(_limitIncoming);
+    }
     _attempts = 0;
     _set(CallLink.live);
     _queueDevices();
+  }
+
+  /// Data saver: ask for the other camera's 360p copy at most.
+  void _limitIncoming(lk.RemoteTrackPublication pub) {
+    if (lowData && pub.source == lk.TrackSource.camera && pub.subscribed) {
+      unawaited(pub.setVideoQuality(lk.VideoQuality.MEDIUM));
+    }
   }
 
   /// Try again after the call couldn't connect.
@@ -445,6 +492,14 @@ Widget? callLinkNotice(CallRoom? room, String otherName) {
     CallLink.live when room.deviceProblem != null => _LinkChip(
       icon: LucideIcons.videoOff,
       text: room.deviceProblem!,
+    ),
+    CallLink.live when room.myLinkWeak => const _LinkChip(
+      icon: LucideIcons.wifiLow,
+      text: 'Weak connection. The picture may blur for a while.',
+    ),
+    CallLink.live when room.otherLinkWeak => _LinkChip(
+      icon: LucideIcons.wifiLow,
+      text: '$otherName has a weak connection.',
     ),
     _ => null,
   };
