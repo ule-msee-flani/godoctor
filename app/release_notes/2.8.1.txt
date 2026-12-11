@@ -1,0 +1,3 @@
+Sharper, smoother video in consultations when your connection allows it, and a smaller picture instead of a frozen one when it is weak
+The call now tells you when your connection, or the other person's, is weak
+Data saver now also asks for a smaller picture from the other side
