@@ -178,17 +178,19 @@ class _TracePainter extends CustomPainter {
 // Screen changes and waits
 // ---------------------------------------------------------------------------
 
-/// App-wide page transition (set in the theme): the new screen fades up
-/// quickly, so fast screens feel fast. The heartbeat is kept for real waits
-/// and big moments.
+/// App-wide page transition (set in the theme): moving forward, the new
+/// screen glides in from the right as it fades up while the one behind
+/// eases left, so every step feels like going deeper and Back like
+/// returning. Quick enough that fast screens feel fast; the heartbeat is
+/// kept for real waits and big moments.
 class CalmPageTransitionsBuilder extends PageTransitionsBuilder {
   const CalmPageTransitionsBuilder();
 
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 280);
+  Duration get transitionDuration => const Duration(milliseconds: 300);
 
   @override
-  Duration get reverseTransitionDuration => const Duration(milliseconds: 200);
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 240);
 
   @override
   Widget buildTransitions<T>(
@@ -197,23 +199,51 @@ class CalmPageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) {
-    final curved = CurvedAnimation(
-      parent: animation,
-      curve: Curves.easeOutCubic,
-      reverseCurve: Curves.easeIn,
-    );
-    return FadeTransition(
-      opacity: curved,
+  ) => calmPageTransition(context, animation, secondaryAnimation, child);
+}
+
+/// The motion behind [CalmPageTransitionsBuilder], for custom pages too.
+Widget calmPageTransition(
+  BuildContext context,
+  Animation<double> animation,
+  Animation<double> secondaryAnimation,
+  Widget child,
+) {
+  if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+    return FadeTransition(opacity: animation, child: child);
+  }
+  final enter = CurvedAnimation(
+    parent: animation,
+    curve: Curves.easeOutCubic,
+    reverseCurve: Curves.easeInCubic,
+  );
+  final behind = CurvedAnimation(
+    parent: secondaryAnimation,
+    curve: Curves.easeOutCubic,
+    reverseCurve: Curves.easeInCubic,
+  );
+  return SlideTransition(
+    position: Tween(
+      begin: Offset.zero,
+      end: const Offset(-0.05, 0),
+    ).animate(behind),
+    child: FadeTransition(
+      opacity: Tween(begin: 0.0, end: 1.0).animate(
+        CurvedAnimation(
+          parent: animation,
+          curve: const Interval(0, 0.7, curve: Curves.easeOut),
+          reverseCurve: const Interval(0.2, 1, curve: Curves.easeIn),
+        ),
+      ),
       child: SlideTransition(
         position: Tween(
-          begin: const Offset(0, 0.03),
+          begin: const Offset(0.07, 0),
           end: Offset.zero,
-        ).animate(curved),
+        ).animate(enter),
         child: child,
       ),
-    );
-  }
+    ),
+  );
 }
 
 /// The heartbeat, but only if the wait lasts longer than [delay]: quick
