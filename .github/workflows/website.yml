@@ -1,5 +1,6 @@
 # Publishes https://ule-msee-flani.github.io/godoctor/ on GitHub Pages:
-#   /       the download page (website/): Android app and iOS
+#   /       the GoDoctor website (website/): what GoDoctor is, and the
+#           Android and iOS downloads (latest.json: the latest version)
 #   /app/   GoDoctor itself, for iPhone and iPad (added to the Home Screen),
 #           built from the latest release so it matches the Android app.
 #   /hq/    GoDoctor HQ, the company console for staff (erp/), built from
@@ -141,12 +142,28 @@ jobs:
 
       - name: Put the site together
         if: steps.what.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.what.outputs.ref }}
         run: |
           mkdir -p site
           cp -r website/. site/
           cp -r "$RUNNER_TEMP/rel/app/build/web" site/app
           cp -r erp/dist site/hq
           touch site/.nojekyll
+          # The website shows the latest version, its downloads and "What's
+          # new" from latest.json: the release's version.json plus its tag
+          # and date. Served from the site itself, so visitors never hit
+          # GitHub's API limit (60 an hour per address, shared on mobile
+          # networks). If it can't be made, the page asks the API instead.
+          if gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p version.json -O "$RUNNER_TEMP/version.json" \
+             && PUBLISHED=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json publishedAt -q .publishedAt); then
+            jq --arg tag "$TAG" --arg published "$PUBLISHED" '. + {tag: $tag, published: $published}' \
+              "$RUNNER_TEMP/version.json" > site/latest.json
+            cat site/latest.json
+          else
+            echo "::warning::No version.json on release $TAG, so the website will ask GitHub's API for the latest version"
+          fi
           ls -la site site/app site/hq
 
       - name: Is Pages set to GitHub Actions?
