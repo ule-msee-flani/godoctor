@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/icon_plate.dart';
 import '../../../core/widgets/loading_view.dart';
 import '../../../core/widgets/motion.dart';
 import '../../../data/providers/auth_providers.dart';
@@ -263,8 +264,11 @@ class WellGuideCard extends ConsumerWidget {
     final done = items.where((i) => i.done).length;
     final next = items.where((i) => !i.done).firstOrNull;
     return Material(
-      color: AppColors.warningSoft,
-      borderRadius: BorderRadius.circular(22),
+      color: AppColors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: const BorderSide(color: AppColors.border),
+      ),
       child: InkWell(
         borderRadius: BorderRadius.circular(22),
         onTap: () => context.push('/patient/well-guide'),
@@ -296,10 +300,15 @@ class WellGuideCard extends ConsumerWidget {
                   ],
                 ),
               ),
+              if (next != null) ...[
+                const SizedBox(width: 8),
+                IconPlate(icon: next.check.icon, size: 36, iconSize: 17),
+              ],
+              const SizedBox(width: 4),
               const Icon(
                 LucideIcons.chevronRight,
                 size: 18,
-                color: AppColors.inkSoft,
+                color: AppColors.inkFaint,
               ),
             ],
           ),
@@ -339,8 +348,8 @@ class ProgressRing extends StatelessWidget {
               value: v,
               strokeWidth: size / 8,
               strokeCap: StrokeCap.round,
-              backgroundColor: AppColors.white,
-              color: AppColors.warning,
+              backgroundColor: AppColors.primarySoft,
+              color: AppColors.primary,
             ),
           ),
           Center(
@@ -441,8 +450,9 @@ class _WellGuideScreenState extends ConsumerState<WellGuideScreen> {
               Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  color: AppColors.warningSoft,
+                  color: AppColors.white,
                   borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: AppColors.border),
                 ),
                 child: Row(
                   children: [
@@ -592,15 +602,7 @@ class _CheckCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: AppColors.primarySofter,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(c.icon, size: 19, color: AppColors.primary),
-              ),
+              IconPlate(icon: c.icon, size: 40, iconSize: 19, radius: 12),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -633,7 +635,7 @@ class _CheckCard extends StatelessWidget {
               ),
               Icon(
                 item.done ? LucideIcons.circleCheck : LucideIcons.circle,
-                color: item.done ? AppColors.warning : AppColors.borderStrong,
+                color: item.done ? AppColors.success : AppColors.borderStrong,
                 size: 24,
               ),
             ],

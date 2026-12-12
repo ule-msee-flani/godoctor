@@ -496,16 +496,22 @@ void main() {
     expect(find.text('Penicillin'), findsOneWidget);
     expect(find.text('O+'), findsOneWidget);
     expect(find.text('Medicines you\'re taking'), findsOneWidget);
+    // The page's own (vertical) list, not the tab pager around it.
+    final page = find
+        .byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.text('Your health story'),
+      200,
+      scrollable: page,
+    );
     expect(find.text('Your health story'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('General Practice consultation'),
       200,
-      // The page's own (vertical) list, not the tab pager around it.
-      scrollable: find
-          .byWidgetPredicate(
-            (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
-          )
-          .first,
+      scrollable: page,
     );
     expect(find.textContaining('Medicine order'), findsOneWidget);
     expect(find.textContaining('Prescription · 1 medicine'), findsOneWidget);

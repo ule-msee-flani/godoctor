@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/format.dart';
+import '../../../core/widgets/icon_plate.dart';
 import '../../../core/widgets/loading_view.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../data/models/consultation.dart';
 import '../../../data/models/enums.dart';
 import '../../../data/models/order.dart' as model;
+import '../../../data/models/patient_profile.dart';
 import '../../../data/models/prescription.dart';
 import '../../../data/providers/auth_providers.dart';
 import '../../../data/providers/repository_providers.dart';
@@ -20,11 +23,30 @@ import '../../../services/live_updates.dart';
 import '../screens/order_history_screen.dart';
 import '../screens/prescriptions_screen.dart';
 import '../visits/visit_widgets.dart';
+import 'health_insights.dart';
 import 'well_guide.dart';
 import 'readings.dart';
 import '../../selfcare/selfcare_screens.dart';
 
 enum HealthFilter { all, consultations, prescriptions, orders }
+
+extension HealthFilterLook on HealthFilter {
+  String get label => switch (this) {
+    HealthFilter.all => 'All',
+    HealthFilter.consultations => 'Visits',
+    HealthFilter.prescriptions => 'Prescriptions',
+    HealthFilter.orders => 'Orders',
+  };
+
+  /// What the story says when this filter has nothing.
+  String get empty => switch (this) {
+    HealthFilter.all =>
+      'Your visits, prescriptions and orders will appear here.',
+    HealthFilter.consultations => 'No visits yet.',
+    HealthFilter.prescriptions => 'No prescriptions yet.',
+    HealthFilter.orders => 'No medicine orders yet.',
+  };
+}
 
 /// One moment in the patient's health story.
 class HealthEvent {
@@ -119,6 +141,17 @@ List<HealthEvent> buildHealthStory({
   return events;
 }
 
+/// The events [filter] keeps. Pure, for tests.
+List<HealthEvent> filterHealthStory(
+  List<HealthEvent> all,
+  HealthFilter filter,
+) => filter == HealthFilter.all
+    ? all
+    : [
+        for (final e in all)
+          if (e.kind == filter) e,
+      ];
+
 final _healthStoryProvider = FutureProvider.autoDispose<List<HealthEvent>>((
   ref,
 ) async {
@@ -143,8 +176,9 @@ final _healthStoryProvider = FutureProvider.autoDispose<List<HealthEvent>>((
 /// straight on one.
 enum HealthTab { overview, visits, prescriptions, orders }
 
-/// Health: my key health facts and the medicines I'm taking, then my visits,
-/// prescriptions and orders -- each in its own section, grouped by month.
+/// Health: my numbers, my health profile and the medicines I'm taking, then
+/// my visits, prescriptions and orders -- each in its own section, grouped
+/// by month.
 class HealthStoryScreen extends ConsumerStatefulWidget {
   const HealthStoryScreen({super.key, this.initialTab});
 
@@ -214,85 +248,64 @@ class _HealthStoryScreenState extends ConsumerState<HealthStoryScreen>
       ),
       body: TabBarView(
         controller: _tabs,
-        children: [
-          _Overview(onOpen: (tab) => _tabs.animateTo(tab.index)),
-          const VisitsList(),
-          const PrescriptionsList(),
-          const OrderHistoryList(),
+        children: const [
+          _Overview(),
+          VisitsList(),
+          PrescriptionsList(),
+          OrderHistoryList(),
         ],
       ),
     );
   }
 }
 
-/// Facts, shortcuts into each section, medicines, and the whole story on
-/// one timeline grouped by month.
-class _Overview extends ConsumerWidget {
-  const _Overview({required this.onOpen});
-
-  final ValueChanged<HealthTab> onOpen;
+/// Numbers, health profile, medicines, check-ups, self-care, and the whole
+/// story on one timeline grouped by month, filtered by kind.
+class _Overview extends ConsumerStatefulWidget {
+  const _Overview();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_Overview> createState() => _OverviewState();
+}
+
+class _OverviewState extends ConsumerState<_Overview> {
+  HealthFilter _filter = HealthFilter.all;
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
     final story = ref.watch(_healthStoryProvider);
     final patient = ref.watch(currentPatientProfileProvider).valueOrNull;
     final events = story.valueOrNull ?? const <HealthEvent>[];
-    int count(HealthFilter k) => events.where((e) => e.kind == k).length;
 
     return LiveRefresh(
       onRefresh: () => ref.refresh(_healthStoryProvider.future),
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
         children: [
-          _HealthFacts(
-            allergies: patient?.allergies,
-            bloodGroup: patient?.bloodGroup,
-            conditions: patient?.chronicConditions,
-            onEdit: () => context.push('/patient/profile/health'),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              _Shortcut(
-                icon: LucideIcons.stethoscope,
-                count: count(HealthFilter.consultations),
-                noun: ('visit', 'visits'),
-                color: AppColors.primary,
-                onTap: () => onOpen(HealthTab.visits),
-              ),
-              const SizedBox(width: 10),
-              _Shortcut(
-                icon: LucideIcons.fileText,
-                count: count(HealthFilter.prescriptions),
-                noun: ('prescription', 'prescriptions'),
-                color: AppColors.accentTeal,
-                onTap: () => onOpen(HealthTab.prescriptions),
-              ),
-              const SizedBox(width: 10),
-              _Shortcut(
-                icon: LucideIcons.shoppingBag,
-                count: count(HealthFilter.orders),
-                noun: ('order', 'orders'),
-                color: AppColors.warning,
-                onTap: () => onOpen(HealthTab.orders),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          const WellGuideCard(),
+          const FadeSlideIn(child: YourNumbersCard()),
+          const SizedBox(height: 12),
+          FadeSlideIn(index: 1, child: _HealthProfileCard(patient: patient)),
           const SizedBox(height: 20),
-          const YourNumbersCard(),
+          const MedicinesTakingSection(),
+          const WellGuideCard(),
           const SizedBox(height: 20),
           const SelfCareSection(),
           const SizedBox(height: 20),
-          const MedicinesTakingSection(),
-          const SizedBox(height: 10),
           Text('Your health story', style: theme.titleMedium),
           const SizedBox(height: 2),
           Text(
             'Everything, newest first.',
             style: theme.bodySmall?.copyWith(color: AppColors.inkSoft),
+          ),
+          const SizedBox(height: 12),
+          _StoryFilters(
+            selected: _filter,
+            counts: {
+              for (final f in HealthFilter.values)
+                f: filterHealthStory(events, f).length,
+            },
+            onSelect: (f) => setState(() => _filter = f),
           ),
           story.when(
             skipLoadingOnRefresh: true,
@@ -305,39 +318,15 @@ class _Overview extends ConsumerWidget {
               message: friendlyError(e),
               onRetry: () => ref.invalidate(_healthStoryProvider),
             ),
-            data: (all) {
-              if (all.isEmpty) {
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 32),
-                  child: Text(
-                    'Your visits, prescriptions and orders will appear here.',
-                    textAlign: TextAlign.center,
-                    style: theme.bodyMedium,
-                  ),
-                );
-              }
-              var i = 0;
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final (label, group) in groupByMonth(
-                    all,
-                    (e) => e.at,
-                  )) ...[
-                    MonthHeader(label),
-                    for (var j = 0; j < group.length; j++)
-                      FadeSlideIn(
-                        index: i++,
-                        child: _TimelineTile(
-                          event: group[j],
-                          first: j == 0,
-                          last: j == group.length - 1,
-                        ),
-                      ),
-                  ],
-                ],
-              );
-            },
+            data: (all) => AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              switchInCurve: Curves.easeOut,
+              child: _Timeline(
+                key: ValueKey(_filter),
+                events: filterHealthStory(all, _filter),
+                empty: _filter.empty,
+              ),
+            ),
           ),
         ],
       ),
@@ -345,54 +334,149 @@ class _Overview extends ConsumerWidget {
   }
 }
 
-/// "3 visits" — a tap opens that section.
-class _Shortcut extends StatelessWidget {
-  const _Shortcut({
-    required this.icon,
+class _Timeline extends StatelessWidget {
+  const _Timeline({super.key, required this.events, required this.empty});
+
+  final List<HealthEvent> events;
+  final String empty;
+
+  @override
+  Widget build(BuildContext context) {
+    if (events.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 32),
+        child: Text(
+          empty,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+      );
+    }
+    var i = 0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (label, group) in groupByMonth(events, (e) => e.at)) ...[
+          MonthHeader(label),
+          for (var j = 0; j < group.length; j++)
+            FadeSlideIn(
+              index: i++,
+              child: _TimelineTile(
+                event: group[j],
+                first: j == 0,
+                last: j == group.length - 1,
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+}
+
+/// All, Visits, Prescriptions, Orders, each with its count.
+class _StoryFilters extends StatelessWidget {
+  const _StoryFilters({
+    required this.selected,
+    required this.counts,
+    required this.onSelect,
+  });
+
+  final HealthFilter selected;
+  final Map<HealthFilter, int> counts;
+  final ValueChanged<HealthFilter> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    // A wrap, not a sideways list: every filter stays in sight.
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final f in HealthFilter.values)
+          _FilterChip(
+            key: ValueKey('story-filter-${f.name}'),
+            label: f.label,
+            count: counts[f] ?? 0,
+            selected: f == selected,
+            onTap: () => onSelect(f),
+          ),
+      ],
+    );
+  }
+}
+
+class _FilterChip extends StatelessWidget {
+  const _FilterChip({
+    super.key,
+    required this.label,
     required this.count,
-    required this.noun,
-    required this.color,
+    required this.selected,
     required this.onTap,
   });
 
-  final IconData icon;
+  final String label;
   final int count;
-  final (String, String) noun;
-  final Color color;
+  final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    return Expanded(
-      child: Pressable(
-        child: Material(
-          color: color.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(18),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(18),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(icon, size: 20, color: color),
-                  const SizedBox(height: 8),
-                  Text(
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onTap();
+          },
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            height: 34,
+            padding: const EdgeInsets.fromLTRB(12, 0, 6, 0),
+            decoration: BoxDecoration(
+              color: selected ? AppColors.ink : AppColors.white,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: selected ? AppColors.ink : AppColors.border,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label,
+                  style: text.labelMedium?.copyWith(
+                    color: selected ? AppColors.white : AppColors.ink,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(width: 5),
+                Container(
+                  constraints: const BoxConstraints(minWidth: 20),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? Colors.white.withValues(alpha: 0.18)
+                        : AppColors.primarySoft,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
                     '$count',
-                    style: text.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
+                    textAlign: TextAlign.center,
+                    style: text.labelSmall?.copyWith(
+                      color: selected ? AppColors.white : AppColors.primaryDark,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                  Text(
-                    count == 1 ? noun.$1 : noun.$2,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.labelMedium?.copyWith(color: AppColors.inkSoft),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -401,74 +485,210 @@ class _Shortcut extends StatelessWidget {
   }
 }
 
-class _HealthFacts extends StatelessWidget {
-  const _HealthFacts({
-    required this.allergies,
-    required this.bloodGroup,
-    required this.conditions,
-    required this.onEdit,
-  });
+// The facts a doctor needs first (blood group, allergies, conditions and
+/// BMI), how complete they are, and a way to add what's missing.
+class _HealthProfileCard extends ConsumerWidget {
+  const _HealthProfileCard({required this.patient});
 
-  final String? allergies;
-  final String? bloodGroup;
-  final String? conditions;
-  final VoidCallback onEdit;
+  final PatientProfile? patient;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context).textTheme;
-    String? v(String? s) => (s ?? '').trim().isEmpty ? null : s!.trim();
-    final a = v(allergies), b = v(bloodGroup), c = v(conditions);
-
-    Widget fact(String label, String? value, {bool danger = false}) => Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: theme.bodySmall),
-          const SizedBox(height: 2),
-          Text(
-            value ?? 'Not added',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: theme.titleSmall?.copyWith(
-              color: value == null
-                  ? AppColors.inkFaint
-                  : danger
-                  ? AppColors.danger
-                  : AppColors.ink,
-            ),
-          ),
-        ],
-      ),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final text = Theme.of(context).textTheme;
+    final p = patient;
+    final weights = ref.watch(readingsProvider(ReadingKind.weight)).valueOrNull;
+    final weight = weights?.firstOrNull?.value ?? p?.weightKg;
+    final bmi = bmiOf(heightCm: p?.heightCm, weightKg: weight);
+    final missing = missingHealthDetails(
+      p,
+      loggedWeight: weights?.isNotEmpty ?? false,
     );
+    final done = kHealthDetails.length - missing.length;
+    String? v(String? s) => (s ?? '').trim().isEmpty ? null : s!.trim();
+    final allergies = v(p?.allergies);
 
     return Material(
       color: AppColors.white,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(22),
         side: const BorderSide(color: AppColors.border),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: onEdit,
+        borderRadius: BorderRadius.circular(22),
+        onTap: () => context.push('/patient/profile/health'),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              fact('Allergies', a, danger: a != null),
-              const SizedBox(width: 12),
-              fact('Blood group', b),
-              const SizedBox(width: 12),
-              fact('Conditions', c),
-              const Icon(
-                LucideIcons.chevronRight,
-                size: 18,
-                color: AppColors.inkFaint,
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Health profile',
+                      style: text.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    'Edit',
+                    style: text.labelLarge?.copyWith(
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const Icon(
+                    LucideIcons.chevronRight,
+                    size: 18,
+                    color: AppColors.primary,
+                  ),
+                ],
               ),
+              const SizedBox(height: 14),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _Fact(
+                    icon: LucideIcons.droplet,
+                    label: 'Blood group',
+                    value: v(p?.bloodGroup),
+                  ),
+                  const SizedBox(width: 12),
+                  _Fact(
+                    icon: LucideIcons.shieldAlert,
+                    label: 'Allergies',
+                    value: allergies,
+                    alert: allergies != null && !saysNone(allergies),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _Fact(
+                    icon: LucideIcons.activity,
+                    label: 'Conditions',
+                    value: v(p?.chronicConditions),
+                  ),
+                  const SizedBox(width: 12),
+                  _Fact(
+                    icon: LucideIcons.gauge,
+                    label: 'BMI',
+                    value: bmi == null
+                        ? null
+                        : '${bmi.toStringAsFixed(1)} · ${bmiBand(bmi).label}',
+                    missing: p?.heightCm == null ? 'Add height' : 'Add weight',
+                  ),
+                ],
+              ),
+              if (missing.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '$done of ${kHealthDetails.length} added',
+                        style: text.labelMedium?.copyWith(
+                          color: AppColors.inkSoft,
+                        ),
+                      ),
+                    ),
+                    Flexible(
+                      child: Text(
+                        'Add your ${missing.first}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.labelMedium?.copyWith(
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(end: done / kHealthDetails.length),
+                    duration: const Duration(milliseconds: 700),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, value, _) => LinearProgressIndicator(
+                      value: value,
+                      minHeight: 6,
+                      color: AppColors.primary,
+                      backgroundColor: AppColors.primarySoft,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// One fact: an icon plate, its name, and the value (or what to add).
+class _Fact extends StatelessWidget {
+  const _Fact({
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.alert = false,
+    this.missing = 'Not added',
+  });
+
+  final IconData icon;
+  final String label;
+  final String? value;
+
+  /// Shown in red: an allergy to watch for.
+  final bool alert;
+
+  /// What shows when there's no value.
+  final String missing;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Expanded(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          IconPlate(icon: icon, size: 34, iconSize: 16, radius: 10),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.bodySmall?.copyWith(color: AppColors.inkSoft),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  value ?? missing,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: value == null
+                        ? AppColors.inkFaint
+                        : alert
+                        ? AppColors.danger
+                        : AppColors.ink,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -490,109 +710,93 @@ class _TimelineTile extends StatelessWidget {
     final theme = Theme.of(context).textTheme;
     final e = event;
     final now = DateTime.now();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(
-                width: 40,
-                child: Column(
-                  children: [
-                    Container(
-                      width: 2,
-                      height: 14,
-                      color: first ? Colors.transparent : AppColors.border,
-                    ),
-                    Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: AppColors.white,
-                        border: Border.all(color: AppColors.borderStrong),
-                      ),
-                      child: Icon(e.icon, size: 15, color: AppColors.ink),
-                    ),
-                    Expanded(
-                      child: Container(
-                        width: 2,
-                        color: last ? Colors.transparent : AppColors.border,
-                      ),
-                    ),
-                  ],
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 40,
+            child: Column(
+              children: [
+                Container(
+                  width: 2,
+                  height: 12,
+                  color: first ? Colors.transparent : AppColors.border,
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
+                IconPlate(icon: e.icon, size: 34, iconSize: 15, radius: 11),
+                Expanded(
+                  child: Container(
+                    width: 2,
+                    color: last ? Colors.transparent : AppColors.border,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 12, top: 6),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: e.route == null ? null : () => context.push(e.route!),
                 child: Padding(
-                  padding: const EdgeInsets.only(bottom: 14, top: 6),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: e.route == null
-                        ? null
-                        : () => context.push(e.route!),
-                    child: Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                  padding: const EdgeInsets.all(8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
                         children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  e.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.titleSmall,
-                                ),
-                              ),
-                              Text(
-                                isSameDay(e.at, now)
-                                    ? formatTime(e.at)
-                                    : formatDayShort(e.at),
-                                style: theme.bodySmall,
-                              ),
-                            ],
+                          Expanded(
+                            child: Text(
+                              e.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.titleSmall,
+                            ),
                           ),
-                          const SizedBox(height: 2),
                           Text(
-                            e.subtitle,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
+                            isSameDay(e.at, now)
+                                ? formatTime(e.at)
+                                : formatDayShort(e.at),
                             style: theme.bodySmall,
                           ),
-                          if (e.status != null) ...[
-                            const SizedBox(height: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.primarySoft,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Text(
-                                e.status!,
-                                style: theme.labelSmall?.copyWith(
-                                  color: AppColors.primaryDark,
-                                ),
-                              ),
-                            ),
-                          ],
                         ],
                       ),
-                    ),
+                      const SizedBox(height: 2),
+                      Text(
+                        e.subtitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.bodySmall,
+                      ),
+                      if (e.status != null) ...[
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.primarySoft,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            e.status!,
+                            style: theme.labelSmall?.copyWith(
+                              color: AppColors.primaryDark,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ),
-            ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

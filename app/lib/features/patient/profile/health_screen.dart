@@ -8,6 +8,7 @@ import '../../../data/models/patient_profile.dart';
 import '../../../data/providers/auth_providers.dart';
 import '../../../data/providers/repository_providers.dart';
 import '../../../data/repositories/repository_errors.dart';
+import '../health/health_insights.dart';
 
 const kBloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
@@ -70,11 +71,14 @@ class _HealthFormState extends ConsumerState<_HealthForm> {
       c.text.trim().isEmpty ? null : c.text.trim();
 
   void _addTo(TextEditingController c, String value) {
-    final items = c.text
-        .split(',')
-        .map((s) => s.trim())
-        .where((s) => s.isNotEmpty)
-        .toList();
+    // "None" replaces the list, and anything real replaces "None".
+    final items = saysNone(value)
+        ? <String>[]
+        : c.text
+              .split(',')
+              .map((s) => s.trim())
+              .where((s) => s.isNotEmpty && !saysNone(s))
+              .toList();
     if (items.any((s) => s.toLowerCase() == value.toLowerCase())) return;
     c.text = [...items, value].join(', ');
     setState(() {});
@@ -172,6 +176,7 @@ class _HealthFormState extends ConsumerState<_HealthForm> {
           hint: 'Medicines, foods or anything else, and what happens',
           controller: _allergies,
           quick: const [
+            'None known',
             'Penicillin',
             'Sulfa drugs',
             'Aspirin',
@@ -192,6 +197,7 @@ class _HealthFormState extends ConsumerState<_HealthForm> {
           hint: 'Long-term conditions and past operations',
           controller: _conditions,
           quick: const [
+            'None',
             'Hypertension',
             'Diabetes',
             'Asthma',

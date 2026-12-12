@@ -22,19 +22,30 @@ import 'package:go_router/go_router.dart';
 import 'package:godoctor_app/core/theme/app_theme.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:godoctor_app/core/utils/app_assets.dart';
+import 'package:godoctor_app/data/models/consultation.dart';
 import 'package:godoctor_app/data/models/drug.dart';
 import 'package:godoctor_app/data/models/drug_info.dart';
 import 'package:godoctor_app/data/models/enums.dart';
+import 'package:godoctor_app/data/models/health_reading.dart';
+import 'package:godoctor_app/data/models/medication.dart';
+import 'package:godoctor_app/data/models/order.dart' as model;
 import 'package:godoctor_app/data/models/patient_profile.dart';
 import 'package:godoctor_app/data/models/prescription.dart';
 import 'package:godoctor_app/data/providers/auth_providers.dart';
 import 'package:godoctor_app/data/providers/prescription_providers.dart';
 import 'package:godoctor_app/data/providers/repository_providers.dart';
+import 'package:godoctor_app/data/repositories/consultation_repository.dart';
 import 'package:godoctor_app/data/repositories/drug_repository.dart';
+import 'package:godoctor_app/data/repositories/medication_repository.dart';
+import 'package:godoctor_app/data/repositories/order_repository.dart';
+import 'package:godoctor_app/data/repositories/prescription_repository.dart';
+import 'package:godoctor_app/data/repositories/profile_repository.dart';
 import 'package:godoctor_app/features/location/location_picker_screen.dart'
     show geocoderProvider;
 import 'package:godoctor_app/features/medicine/medicine_gallery.dart';
 import 'package:godoctor_app/features/medicine/shop_stock.dart';
+import 'package:godoctor_app/features/patient/health/health_story_screen.dart';
+import 'package:godoctor_app/features/patient/health/readings.dart';
 import 'package:godoctor_app/features/patient/screens/medicine_detail_screen.dart';
 import 'package:godoctor_app/features/patient/screens/medicine_search_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -119,11 +130,145 @@ class _Drugs extends DrugRepository {
   );
 }
 
+// ---------------------------------------------------------------------------
+// Health tab samples: a fortnight of readings, a visit, orders, a course.
+// ---------------------------------------------------------------------------
+
+final _today = DateTime.now();
+
+HealthReading _r(String kind, double v, int daysAgo, {double? v2}) =>
+    HealthReading(
+      id: '$kind-$daysAgo',
+      kind: kind,
+      value: v,
+      value2: v2,
+      context: kind == 'sugar' ? 'fasting' : null,
+      takenAt: _today.subtract(Duration(days: daysAgo, hours: 3)),
+    );
+
+class _Readings extends ProfileRepository {
+  @override
+  Future<List<HealthReading>> readings({String? kind, int limit = 60}) async =>
+      switch (kind) {
+        'bp' => [
+          for (final (d, s, di) in const [
+            (0, 134, 84),
+            (3, 128, 82),
+            (6, 131, 85),
+            (10, 126, 80),
+            (13, 138, 88),
+            (17, 129, 83),
+            (21, 135, 86),
+            (26, 141, 90),
+            (40, 138, 87),
+          ])
+            _r('bp', s.toDouble(), d, v2: di.toDouble()),
+        ],
+        'sugar' => [
+          for (final (d, v) in const [(1, 5.4), (8, 5.9), (15, 5.2), (22, 6.1)])
+            _r('sugar', v, d),
+        ],
+        'weight' => [
+          for (final (d, v) in const [
+            (2, 71.2),
+            (9, 71.8),
+            (16, 72.0),
+            (23, 72.6),
+            (30, 73.1),
+          ])
+            _r('weight', v, d),
+        ],
+        _ => const [],
+      };
+}
+
+class _History extends ConsultationRepository {
+  @override
+  Future<List<Consultation>> fetchHistoryForPatient(String patientId) async => [
+    Consultation(
+      id: 'c1',
+      patientId: 'p1',
+      doctorId: 'd1',
+      specialtyRequested: 'General Practice',
+      symptomSummary: 'Headache and a high temperature since Monday',
+      status: ConsultationStatus.completed,
+      createdAt: _today.subtract(const Duration(days: 2, hours: 4)),
+      startedAt: _today.subtract(const Duration(days: 2, hours: 4)),
+    ),
+  ];
+}
+
+class _RxHistory extends PrescriptionRepository {
+  @override
+  Future<List<Prescription>> fetchForPatient(String patientId) async => [
+    Prescription(
+      id: 'rx1',
+      patientId: 'p1',
+      source: PrescriptionSource.app,
+      issuedAt: _today.subtract(const Duration(days: 2, hours: 3)),
+      validUntil: _today.add(const Duration(days: 12)),
+      items: [
+        for (final id in ['amox', 'para'])
+          PrescriptionItem(
+            prescriptionId: 'rx1',
+            drugId: id,
+            drugName: _byId(id).genericName,
+            drug: _byId(id),
+            quantity: 10,
+          ),
+      ],
+    ),
+  ];
+}
+
+class _OrderHistory extends OrderRepository {
+  @override
+  Future<List<model.Order>> fetchForPatient(String patientId) async => [
+    model.Order(
+      id: 'o1',
+      patientId: 'p1',
+      chemistId: 'ch1',
+      status: OrderStatus.ready,
+      totalAmount: 420,
+      escrowStatus: EscrowStatus.held,
+      fulfillmentType: FulfillmentType.pickup,
+      createdAt: _today.subtract(const Duration(days: 1, hours: 20)),
+      chemistName: 'Afya Pharmacy',
+    ),
+  ];
+}
+
+class _Courses extends MedicationRepository {
+  @override
+  Future<List<MedicationSchedule>> mySchedules({
+    bool activeOnly = false,
+  }) async {
+    final day = DateTime(_today.year, _today.month, _today.day);
+    return [
+      MedicationSchedule(
+        id: 's1',
+        drugName: 'Amoxicillin',
+        dosage: '1 capsule three times daily',
+        times: const ['07:00', '14:00', '21:00'],
+        startOn: day.subtract(const Duration(days: 2)),
+        endOn: day.add(const Duration(days: 4)),
+        active: true,
+      ),
+    ];
+  }
+}
+
 Widget _app(String initial) {
   final router = GoRouter(
     initialLocation: initial,
     routes: [
       GoRoute(path: '/', builder: (_, _) => const MedicineSearchScreen()),
+      GoRoute(path: '/health', builder: (_, _) => const HealthStoryScreen()),
+      GoRoute(
+        path: '/patient/readings',
+        builder: (_, state) =>
+            ReadingsScreen(initial: state.uri.queryParameters['kind']),
+      ),
       GoRoute(
         path: '/patient/medicine/:id',
         builder: (_, state) => MedicineDetailScreen(
@@ -143,8 +288,16 @@ Widget _app(String initial) {
           locationLat: -1.2864,
           locationLng: 36.8172,
           locationName: 'Nairobi CBD, Nairobi, Kenya',
+          allergies: 'Penicillin',
+          bloodGroup: 'O+',
+          heightCm: 165,
         ),
       ),
+      profileRepositoryProvider.overrideWithValue(_Readings()),
+      consultationRepositoryProvider.overrideWithValue(_History()),
+      prescriptionRepositoryProvider.overrideWithValue(_RxHistory()),
+      orderRepositoryProvider.overrideWithValue(_OrderHistory()),
+      medicationRepositoryProvider.overrideWithValue(_Courses()),
       geocoderProvider.overrideWithValue(FakeGeocoder()),
       drugRepositoryProvider.overrideWithValue(_Drugs()),
       medicineCatalogProvider.overrideWith((ref) async => _catalog),
@@ -334,6 +487,37 @@ void main() {
       },
     );
     await render('medicine_amox', _app('/patient/medicine/amox'));
+    await render('health_top', _app('/health'));
+    await render(
+      'health_story',
+      _app('/health'),
+      then: () async {
+        await tester.drag(
+          find
+              .byWidgetPredicate(
+                (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+              )
+              .first,
+          const Offset(0, -900),
+        );
+      },
+    );
+    await render(
+      'health_log',
+      _app('/health'),
+      then: () async {
+        await tester.tap(find.text('Log'));
+      },
+    );
+    await render('readings_bp', _app('/patient/readings?kind=bp'));
+    await render(
+      'readings_bp_scrolled',
+      _app('/patient/readings?kind=bp'),
+      then: () async {
+        await tester.drag(find.byType(ListView).first, const Offset(0, -420));
+      },
+    );
+    await render('readings_weight', _app('/patient/readings?kind=weight'));
     // Take the app down here, so nothing it started outlives the run.
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));

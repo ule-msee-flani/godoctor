@@ -7,12 +7,16 @@ import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/format.dart';
+import '../../../core/widgets/icon_plate.dart';
 import '../../../core/widgets/loading_view.dart';
+import '../../../core/widgets/motion.dart';
 import '../../../data/models/health_reading.dart';
 import '../../../data/providers/auth_providers.dart';
 import '../../../data/providers/repository_providers.dart';
 import '../../../data/repositories/repository_errors.dart';
 import '../../../services/live_updates.dart';
+import 'health_insights.dart';
 
 /// The three things a patient can track.
 enum ReadingKind { bp, sugar, weight }
@@ -24,16 +28,17 @@ extension ReadingKindLook on ReadingKind {
     ReadingKind.weight => 'Weight',
   };
 
+  /// One word, for tiles and switches.
+  String get shortLabel => switch (this) {
+    ReadingKind.bp => 'Pressure',
+    ReadingKind.sugar => 'Sugar',
+    ReadingKind.weight => 'Weight',
+  };
+
   IconData get icon => switch (this) {
     ReadingKind.bp => LucideIcons.heartPulse,
     ReadingKind.sugar => LucideIcons.droplet,
     ReadingKind.weight => LucideIcons.scale,
-  };
-
-  Gradient get gradient => switch (this) {
-    ReadingKind.bp => AppColors.skyGradient,
-    ReadingKind.sugar => AppColors.peachGradient,
-    ReadingKind.weight => AppColors.mintGradient,
   };
 
   /// The healthy band shaded on the chart (null: none).
@@ -65,40 +70,166 @@ final readingsProvider = FutureProvider.autoDispose
   ReadingLevel.urgent => (AppColors.danger, LucideIcons.siren),
 };
 
-/// Health tab: "Your numbers" — latest blood pressure, sugar and weight.
+/// Pick what to log, then log it, without leaving the page.
+Future<void> logReading(BuildContext context, WidgetRef ref) async {
+  final kind = await showModalBottomSheet<ReadingKind>(
+    context: context,
+    showDragHandle: true,
+    builder: (_) => const _KindPicker(),
+  );
+  if (kind == null || !context.mounted) return;
+  await addReading(context, ref, kind);
+}
+
+/// The log sheet for one kind of reading; refreshes that kind when saved.
+Future<void> addReading(
+  BuildContext context,
+  WidgetRef ref,
+  ReadingKind kind,
+) async {
+  final added = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (_) => AddReadingSheet(kind: kind),
+  );
+  if (added == true && context.mounted) ref.invalidate(readingsProvider(kind));
+}
+
+/// Health tab: "Your numbers". The latest blood pressure, sugar and weight
+/// on one brand-blue card, each with a sparkline of its recent readings,
+/// the logging streak, and Log to add one right here.
 class YourNumbersCard extends ConsumerWidget {
   const YourNumbersCard({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final text = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Your numbers',
-                style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-              ),
+    final all = [
+      for (final k in ReadingKind.values)
+        ...?ref.watch(readingsProvider(k)).valueOrNull,
+    ];
+    final streak = loggingStreakWeeks(
+      all.map((r) => r.takenAt),
+      DateTime.now(),
+    );
+    final subtitle = streak >= 2
+        ? 'Logged $streak weeks in a row'
+        : all.isEmpty
+        ? 'Log a reading after each check.'
+        : 'Your doctor sees your latest numbers.';
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: DecoratedBox(
+        decoration: const BoxDecoration(gradient: AppColors.primaryGradient),
+        child: CrossPattern(
+          color: Colors.white.withValues(alpha: 0.13),
+          spacing: 18,
+          reach: 0.7,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 12, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Your numbers',
+                            style: text.titleMedium?.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Row(
+                            children: [
+                              if (streak >= 2) ...[
+                                Icon(
+                                  LucideIcons.calendarCheck,
+                                  size: 13,
+                                  color: Colors.white.withValues(alpha: 0.85),
+                                ),
+                                const SizedBox(width: 5),
+                              ],
+                              Flexible(
+                                child: Text(
+                                  subtitle,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: text.bodySmall?.copyWith(
+                                    color: Colors.white.withValues(alpha: 0.85),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    _LogButton(onTap: () => logReading(context, ref)),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final k in ReadingKind.values) ...[
+                      if (k != ReadingKind.bp) const SizedBox(width: 8),
+                      Expanded(child: _NumberTile(kind: k)),
+                    ],
+                  ],
+                ),
+              ],
             ),
-            TextButton.icon(
-              onPressed: () => context.push('/patient/readings'),
-              icon: const Icon(LucideIcons.plus, size: 16),
-              label: const Text('Log'),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LogButton extends StatelessWidget {
+  const _LogButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Pressable(
+      child: Material(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(20),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 7, 14, 7),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  LucideIcons.plus,
+                  size: 16,
+                  color: AppColors.primary,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  'Log',
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
-        Row(
-          children: [
-            for (final k in ReadingKind.values) ...[
-              if (k != ReadingKind.bp) const SizedBox(width: 8),
-              Expanded(child: _NumberTile(kind: k)),
-            ],
-          ],
-        ),
-      ],
+      ),
     );
   }
 }
@@ -111,45 +242,56 @@ class _NumberTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final text = Theme.of(context).textTheme;
-    final latest = ref.watch(readingsProvider(kind)).valueOrNull?.firstOrNull;
-    final level = latest == null ? null : readingLevel(latest);
+    final list =
+        ref.watch(readingsProvider(kind)).valueOrNull ??
+        const <HealthReading>[];
+    final latest = list.firstOrNull;
+    final recent = [for (final r in list.take(10)) r.value].reversed.toList();
     return Material(
-      borderRadius: BorderRadius.circular(18),
-      clipBehavior: Clip.antiAlias,
-      child: Ink(
-        decoration: BoxDecoration(gradient: kind.gradient),
-        child: InkWell(
-          onTap: () => context.push('/patient/readings?kind=${kind.name}'),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(kind.icon, size: 18, color: AppColors.ink),
-                const SizedBox(height: 8),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    latest?.display ?? '—',
-                    style: text.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
+      color: AppColors.white,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => context.push('/patient/readings?kind=${kind.name}'),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  IconPlate(icon: kind.icon, size: 26, iconSize: 14, radius: 8),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      kind.shortLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.labelSmall?.copyWith(
+                        color: AppColors.inkSoft,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                ),
-                Text(
-                  latest == null ? kind.label : level?.label ?? latest.unit,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: text.labelSmall?.copyWith(
-                    color: level == null
-                        ? AppColors.inkSoft
-                        : levelLook(level.level).$1,
-                    fontWeight: level == null ? null : FontWeight.w700,
+                ],
+              ),
+              const SizedBox(height: 8),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  latest?.display ?? '—',
+                  style: text.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    height: 1.1,
                   ),
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 3),
+              _TileStatus(list: list),
+              const SizedBox(height: 6),
+              SizedBox(height: 22, child: Sparkline(values: recent)),
+            ],
           ),
         ),
       ),
@@ -157,8 +299,297 @@ class _NumberTile extends ConsumerWidget {
   }
 }
 
-/// Track blood pressure, sugar and weight: the latest number big, the
-/// trend, and every reading.
+/// Under a tile's number: the level for pressure and sugar, the direction
+/// for weight, or a nudge when there's nothing yet.
+class _TileStatus extends StatelessWidget {
+  const _TileStatus({required this.list});
+
+  /// Newest first.
+  final List<HealthReading> list;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.labelSmall;
+    final latest = list.firstOrNull;
+    if (latest == null) {
+      return Text(
+        'Not logged yet',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: style?.copyWith(color: AppColors.inkFaint),
+      );
+    }
+    final level = readingLevel(latest);
+    if (level != null) {
+      final (color, _) = levelLook(level.level);
+      return Row(
+        children: [
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 5),
+          Expanded(
+            child: Text(
+              level.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: style?.copyWith(
+                color: AppColors.ink,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    final trend = readingTrend(list);
+    return Row(
+      children: [
+        if (trend != null) ...[
+          Icon(_trendIcon(trend.direction), size: 13, color: AppColors.inkSoft),
+          const SizedBox(width: 3),
+        ],
+        Expanded(
+          child: Text(
+            trend == null ? latest.unit : trendLabel(latest.kind, trend),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style?.copyWith(
+              color: AppColors.inkSoft,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+IconData _trendIcon(TrendDirection d) => switch (d) {
+  TrendDirection.up => LucideIcons.trendingUp,
+  TrendDirection.down => LucideIcons.trendingDown,
+  TrendDirection.steady => LucideIcons.moveRight,
+};
+
+/// A tiny line of recent values (oldest first), with the latest marked.
+/// Under two values it draws a faint resting line.
+class Sparkline extends StatelessWidget {
+  const Sparkline({
+    super.key,
+    required this.values,
+    this.color = AppColors.primary,
+  });
+
+  final List<double> values;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(size: Size.infinite, painter: _SparkPainter(values, color));
+}
+
+class _SparkPainter extends CustomPainter {
+  _SparkPainter(this.values, this.color);
+
+  final List<double> values;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    if (values.length < 2) {
+      final y = size.height * 0.6;
+      final rest = Paint()
+        ..color = AppColors.border
+        ..strokeWidth = 1.5
+        ..strokeCap = StrokeCap.round;
+      for (var x = 0.0; x < size.width; x += 7) {
+        canvas.drawLine(
+          Offset(x, y),
+          Offset((x + 3).clamp(0, size.width), y),
+          rest,
+        );
+      }
+      return;
+    }
+    var lo = values.reduce((a, b) => a < b ? a : b);
+    var hi = values.reduce((a, b) => a > b ? a : b);
+    if (hi - lo < 1e-6) {
+      lo -= 1;
+      hi += 1;
+    }
+    const inset = 3.0;
+    final h = size.height - inset * 2;
+    final w = size.width - inset * 2;
+    Offset at(int i) => Offset(
+      inset + w * i / (values.length - 1),
+      inset + h * (1 - (values[i] - lo) / (hi - lo)),
+    );
+    final line = Path()..moveTo(at(0).dx, at(0).dy);
+    for (var i = 1; i < values.length; i++) {
+      final a = at(i - 1), b = at(i);
+      final mid = (a.dx + b.dx) / 2;
+      line.cubicTo(mid, a.dy, mid, b.dy, b.dx, b.dy);
+    }
+    final fill = Path.from(line)
+      ..lineTo(at(values.length - 1).dx, size.height)
+      ..lineTo(at(0).dx, size.height)
+      ..close();
+    canvas.drawPath(
+      fill,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [color.withValues(alpha: 0.16), color.withValues(alpha: 0)],
+        ).createShader(Offset.zero & size),
+    );
+    canvas.drawPath(
+      line,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+    final last = at(values.length - 1);
+    canvas.drawCircle(last, 3.2, Paint()..color = AppColors.white);
+    canvas.drawCircle(last, 2.2, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_SparkPainter old) =>
+      old.color != color || !_same(old.values, values);
+
+  static bool _same(List<double> a, List<double> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+}
+
+/// "Log a reading": each kind with its latest number.
+class _KindPicker extends ConsumerWidget {
+  const _KindPicker();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final text = Theme.of(context).textTheme;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Log a reading',
+              textAlign: TextAlign.center,
+              style: text.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 14),
+            for (final k in ReadingKind.values) ...[
+              _KindOption(
+                kind: k,
+                latest: ref.watch(readingsProvider(k)).valueOrNull?.firstOrNull,
+              ),
+              const SizedBox(height: 8),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _KindOption extends StatelessWidget {
+  const _KindOption({required this.kind, required this.latest});
+
+  final ReadingKind kind;
+  final HealthReading? latest;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final last = latest;
+    return Material(
+      color: AppColors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: AppColors.border),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => Navigator.of(context).pop(kind),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              IconPlate(icon: kind.icon, size: 44, radius: 13),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      kind.label,
+                      style: text.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      last == null
+                          ? 'No readings yet'
+                          : 'Last: ${last.display} ${last.unit} · '
+                                '${formatDayShort(last.takenAt)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.bodySmall?.copyWith(color: AppColors.inkSoft),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(
+                LucideIcons.chevronRight,
+                size: 18,
+                color: AppColors.inkFaint,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// How far back the readings page looks.
+enum ReadingRange { week, month, quarter, all }
+
+extension ReadingRangeLook on ReadingRange {
+  String get label => switch (this) {
+    ReadingRange.week => '7 days',
+    ReadingRange.month => '30 days',
+    ReadingRange.quarter => '90 days',
+    ReadingRange.all => 'All',
+  };
+
+  /// The first day in the range (null: no limit).
+  DateTime? since(DateTime now) => switch (this) {
+    ReadingRange.week => DateTime(now.year, now.month, now.day - 6),
+    ReadingRange.month => DateTime(now.year, now.month, now.day - 29),
+    ReadingRange.quarter => DateTime(now.year, now.month, now.day - 89),
+    ReadingRange.all => null,
+  };
+}
+
+/// Track blood pressure, sugar and weight: the latest number big with how
+/// it moved, the trend over 7, 30 or 90 days with its average, lowest and
+/// highest, and every reading.
 class ReadingsScreen extends ConsumerStatefulWidget {
   const ReadingsScreen({super.key, this.initial});
 
@@ -175,24 +606,26 @@ class _ReadingsScreenState extends ConsumerState<ReadingsScreen> {
     orElse: () => ReadingKind.bp,
   );
 
-  Future<void> _add() async {
-    final added = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => AddReadingSheet(kind: _kind),
-    );
-    if (added == true) ref.invalidate(readingsProvider(_kind));
-  }
+  /// Null until the patient picks one: 30 days when that has a trend to
+  /// show, otherwise everything.
+  ReadingRange? _range;
+
+  ReadingRange _rangeFor(List<HealthReading> list, DateTime now) =>
+      _range ??
+      (readingsSince(list, ReadingRange.month.since(now)).length >= 2
+          ? ReadingRange.month
+          : ReadingRange.all);
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final async = ref.watch(readingsProvider(_kind));
+    final profile = ref.watch(currentPatientProfileProvider).valueOrNull;
+    final now = DateTime.now();
     return Scaffold(
       appBar: AppBar(title: const Text('Your numbers')),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: _add,
+        onPressed: () => addReading(context, ref, _kind),
         icon: const Icon(LucideIcons.plus),
         label: Text('Add ${_kind.label.toLowerCase()}'),
       ),
@@ -205,18 +638,15 @@ class _ReadingsScreenState extends ConsumerState<ReadingsScreen> {
               for (final k in ReadingKind.values)
                 ButtonSegment(
                   value: k,
-                  label: Text(
-                    k == ReadingKind.bp
-                        ? 'Pressure'
-                        : k == ReadingKind.sugar
-                        ? 'Sugar'
-                        : 'Weight',
-                  ),
+                  label: Text(k.shortLabel),
                   icon: Icon(k.icon, size: 16),
                 ),
             ],
             selected: {_kind},
-            onSelectionChanged: (s) => setState(() => _kind = s.first),
+            onSelectionChanged: (s) => setState(() {
+              _kind = s.first;
+              _range = null;
+            }),
           ),
           const SizedBox(height: 16),
           ...async.when(
@@ -228,59 +658,84 @@ class _ReadingsScreenState extends ConsumerState<ReadingsScreen> {
             ],
             error: (e, _) => [ErrorView(message: friendlyError(e))],
             data: (list) {
-              if (list.isEmpty) {
-                return [
-                  Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      gradient: _kind.gradient,
-                      borderRadius: BorderRadius.circular(24),
-                    ),
-                    child: Column(
-                      children: [
-                        Icon(_kind.icon, size: 36, color: AppColors.ink),
-                        const SizedBox(height: 10),
-                        Text(
-                          'No ${_kind.label.toLowerCase()} readings yet',
-                          style: text.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Log one after each check and see how it changes. '
-                          'Your doctor sees your latest numbers too.',
-                          textAlign: TextAlign.center,
-                          style: text.bodySmall?.copyWith(
-                            color: AppColors.inkSoft,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ];
-              }
+              if (list.isEmpty) return [_NoReadings(kind: _kind)];
+              final range = _rangeFor(list, now);
+              final shown = readingsSince(list, range.since(now));
+              final stats = readingStats(shown);
+              final bmi = _kind == ReadingKind.weight
+                  ? bmiOf(
+                      heightCm: profile?.heightCm,
+                      weightKg: list.first.value,
+                    )
+                  : null;
               return [
-                _Latest(kind: _kind, reading: list.first),
+                _Latest(
+                  kind: _kind,
+                  reading: list.first,
+                  trend: readingTrend(list),
+                ),
+                if (bmi != null) ...[
+                  const SizedBox(height: 10),
+                  _BmiBar(bmi: bmi),
+                ],
                 if (list.length >= 2) ...[
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 22),
                   Text(
                     'Trend',
                     style: text.titleMedium?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
                   ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final r in ReadingRange.values)
+                        _RangeChip(
+                          label: r.label,
+                          selected: r == range,
+                          onTap: () => setState(() => _range = r),
+                        ),
+                    ],
+                  ),
                   if (_kind == ReadingKind.bp) const _Legend(),
                   const SizedBox(height: 10),
-                  SizedBox(
-                    height: 210,
-                    child: ReadingsChart(
-                      kind: _kind,
-                      readings: list.reversed.take(30).toList(),
-                    ),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 250),
+                    child: shown.length >= 2
+                        ? SizedBox(
+                            key: ValueKey('chart-${_kind.name}-${range.name}'),
+                            height: 210,
+                            child: ReadingsChart(
+                              kind: _kind,
+                              readings: shown
+                                  .take(60)
+                                  .toList()
+                                  .reversed
+                                  .toList(),
+                            ),
+                          )
+                        : Container(
+                            key: ValueKey('few-${range.name}'),
+                            height: 90,
+                            alignment: Alignment.center,
+                            child: Text(
+                              'Fewer than two readings in the last '
+                              '${range.label}. Pick a longer time.',
+                              textAlign: TextAlign.center,
+                              style: text.bodySmall?.copyWith(
+                                color: AppColors.inkSoft,
+                              ),
+                            ),
+                          ),
                   ),
+                  if (stats != null) ...[
+                    const SizedBox(height: 14),
+                    _StatsRow(kind: _kind, stats: stats),
+                  ],
                 ],
-                const SizedBox(height: 18),
+                const SizedBox(height: 22),
                 Text(
                   'All readings',
                   style: text.titleMedium?.copyWith(
@@ -305,69 +760,400 @@ class _ReadingsScreenState extends ConsumerState<ReadingsScreen> {
   }
 }
 
+class _NoReadings extends StatelessWidget {
+  const _NoReadings({required this.kind});
+
+  final ReadingKind kind;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        children: [
+          IconPlate(icon: kind.icon, size: 60, radius: 18),
+          const SizedBox(height: 14),
+          Text(
+            'No ${kind.label.toLowerCase()} readings yet',
+            textAlign: TextAlign.center,
+            style: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Log one after each check and see how it changes. '
+            'Your doctor sees your latest numbers too.',
+            textAlign: TextAlign.center,
+            style: text.bodySmall?.copyWith(color: AppColors.inkSoft),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RangeChip extends StatelessWidget {
+  const _RangeChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onTap();
+          },
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: selected ? AppColors.ink : AppColors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: selected ? AppColors.ink : AppColors.border,
+              ),
+            ),
+            child: Text(
+              label,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: selected ? AppColors.white : AppColors.ink,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Average, lowest and highest over the range, and how often it was in the
+/// healthy range.
+class _StatsRow extends StatelessWidget {
+  const _StatsRow({required this.kind, required this.stats});
+
+  final ReadingKind kind;
+  final ReadingStats stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    Widget box(String label, String value) => Expanded(
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+        decoration: BoxDecoration(
+          color: AppColors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: text.labelSmall?.copyWith(color: AppColors.inkSoft),
+            ),
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                style: text.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    final share = stats.normalShare;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            box('Average', stats.averageDisplay(kind.name)),
+            const SizedBox(width: 8),
+            box('Lowest', stats.lowest.display),
+            const SizedBox(width: 8),
+            box('Highest', stats.highest.display),
+          ],
+        ),
+        if (share != null) ...[
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'In the healthy range',
+                  style: text.labelMedium?.copyWith(color: AppColors.inkSoft),
+                ),
+              ),
+              Text(
+                '${(share * stats.count).round()} of ${stats.count}',
+                style: text.labelMedium?.copyWith(
+                  color: AppColors.ink,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: share),
+              duration: const Duration(milliseconds: 600),
+              curve: Curves.easeOutCubic,
+              builder: (context, v, _) => LinearProgressIndicator(
+                value: v,
+                minHeight: 6,
+                color: AppColors.success,
+                backgroundColor: AppColors.border,
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Body mass index from the latest weight and the profile's height, on a
+/// bar from underweight to obesity.
+class _BmiBar extends StatelessWidget {
+  const _BmiBar({required this.bmi});
+
+  final double bmi;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final band = bmiBand(bmi);
+    final (color, _) = levelLook(band.level);
+    // The bar runs from 15 to 35.
+    final at = ((bmi - 15) / 20).clamp(0.0, 1.0);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 16),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text(
+                'BMI ${bmi.toStringAsFixed(1)}',
+                style: text.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  band.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.labelMedium?.copyWith(
+                    color: color,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          LayoutBuilder(
+            builder: (context, box) => SizedBox(
+              height: 14,
+              child: Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.centerLeft,
+                children: [
+                  Row(
+                    children: [
+                      // 15-18.5, 18.5-25, 25-30, 30-35
+                      for (final (flex, c) in const [
+                        (35, AppColors.danger),
+                        (65, AppColors.success),
+                        (50, AppColors.warning),
+                        (50, AppColors.danger),
+                      ])
+                        Expanded(
+                          flex: flex,
+                          child: Container(
+                            height: 6,
+                            margin: const EdgeInsets.symmetric(horizontal: 1),
+                            decoration: BoxDecoration(
+                              color: c.withValues(alpha: 0.35),
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  Positioned(
+                    left: (box.maxWidth * at - 7).clamp(0, box.maxWidth - 14),
+                    child: Container(
+                      width: 14,
+                      height: 14,
+                      decoration: BoxDecoration(
+                        color: AppColors.white,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: color, width: 3),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _Latest extends StatelessWidget {
-  const _Latest({required this.kind, required this.reading});
+  const _Latest({required this.kind, required this.reading, this.trend});
 
   final ReadingKind kind;
   final HealthReading reading;
+  final ({TrendDirection direction, double change})? trend;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final level = readingLevel(reading);
+    final t = trend;
     return Container(
-      padding: const EdgeInsets.all(20),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        gradient: kind.gradient,
+        color: AppColors.white,
         borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppColors.border),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Latest · ${DateFormat('EEE d MMM, h:mm a').format(reading.takenAt)}',
-            style: text.labelMedium?.copyWith(color: AppColors.inkSoft),
-          ),
-          const SizedBox(height: 6),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+      child: CrossPattern(
+        reach: 0.55,
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    reading.display,
-                    style: text.displayMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      height: 1,
+              Row(
+                children: [
+                  IconPlate(
+                    icon: kind.icon,
+                    size: 36,
+                    iconSize: 18,
+                    radius: 11,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Latest · '
+                      '${DateFormat('EEE d MMM, h:mm a').format(reading.takenAt)}',
+                      style: text.labelMedium?.copyWith(
+                        color: AppColors.inkSoft,
+                      ),
                     ),
                   ),
-                ),
+                ],
               ),
-              const SizedBox(width: 8),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Text(
-                  reading.unit,
-                  style: text.titleMedium?.copyWith(color: AppColors.inkSoft),
-                ),
+              const SizedBox(height: 12),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        reading.display,
+                        style: text.displayMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          height: 1,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text(
+                      reading.unit,
+                      style: text.titleMedium?.copyWith(
+                        color: AppColors.inkSoft,
+                      ),
+                    ),
+                  ),
+                ],
               ),
+              if (level != null || t != null) const SizedBox(height: 12),
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (level != null)
+                    _LevelChip(level: level.level, label: level.label),
+                  if (t != null)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          _trendIcon(t.direction),
+                          size: 15,
+                          color: AppColors.inkSoft,
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            t.direction == TrendDirection.steady
+                                ? 'About the same as lately'
+                                : '${trendLabel(reading.kind, t)} on '
+                                      'your last readings',
+                            style: text.labelMedium?.copyWith(
+                              color: AppColors.inkSoft,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+              if (reading.context != null) ...[
+                const SizedBox(height: 8),
+                Text(switch (reading.context) {
+                  'fasting' => 'Before eating',
+                  'after_meal' => 'After a meal',
+                  _ => 'Any time',
+                }, style: text.bodySmall),
+              ],
             ],
           ),
-          if (level != null) ...[
-            const SizedBox(height: 12),
-            _LevelChip(level: level.level, label: level.label),
-          ],
-          if (reading.context != null) ...[
-            const SizedBox(height: 6),
-            Text(switch (reading.context) {
-              'fasting' => 'Before eating',
-              'after_meal' => 'After a meal',
-              _ => 'Any time',
-            }, style: text.bodySmall),
-          ],
-        ],
+        ),
       ),
     );
   }
@@ -385,7 +1171,7 @@ class _LevelChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: AppColors.white,
+        color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
@@ -427,7 +1213,7 @@ class _Legend extends StatelessWidget {
       ],
     );
     return Padding(
-      padding: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsets.only(top: 10),
       child: Wrap(
         spacing: 16,
         children: [
@@ -439,7 +1225,7 @@ class _Legend extends StatelessWidget {
   }
 }
 
-/// The readings over time: thin lines, the healthy range shaded, the
+// The readings over time: thin lines, the healthy range shaded, the
 /// latest point marked, and tap for the value.
 class ReadingsChart extends StatelessWidget {
   const ReadingsChart({super.key, required this.kind, required this.readings});
@@ -460,9 +1246,13 @@ class ReadingsChart extends StatelessWidget {
     final band = kind.healthy;
     var lo = [...values, ?band?.$1].reduce((a, b) => a < b ? a : b);
     var hi = [...values, ?band?.$2].reduce((a, b) => a > b ? a : b);
-    final pad = (hi - lo).abs() < 1 ? 2.0 : (hi - lo) * 0.15;
-    lo = (lo - pad).floorToDouble();
-    hi = (hi + pad).ceilToDouble();
+    final pad = (hi - lo).abs() < 1 ? 1.0 : (hi - lo) * 0.15;
+    // Round steps (5, 10, 20 mmHg; 0.5 or 1 kg) and a scale that starts
+    // and ends on one, so the labels read 80, 100, 120 rather than 81, 101.
+    final step = niceStep((hi - lo + pad * 2) / 4);
+    lo = ((lo - pad) / step).floorToDouble() * step;
+    hi = ((hi + pad) / step).ceilToDouble() * step;
+    final decimals = step < 1 ? 1 : 0;
     final last = readings.length - 1;
     final fmt = DateFormat('d MMM');
 
@@ -495,7 +1285,7 @@ class ReadingsChart extends StatelessWidget {
         maxY: hi,
         gridData: FlGridData(
           drawVerticalLine: false,
-          horizontalInterval: ((hi - lo) / 4).clamp(0.5, 1000),
+          horizontalInterval: step,
           getDrawingHorizontalLine: (_) =>
               const FlLine(color: AppColors.border, strokeWidth: 1),
         ),
@@ -517,13 +1307,10 @@ class ReadingsChart extends StatelessWidget {
             sideTitles: SideTitles(
               showTitles: true,
               reservedSize: 40,
-              interval: ((hi - lo) / 4).clamp(0.5, 1000),
+              interval: step,
               getTitlesWidget: (v, meta) => SideTitleWidget(
                 meta: meta,
-                child: Text(
-                  v.toStringAsFixed(kind == ReadingKind.sugar ? 1 : 0),
-                  style: small,
-                ),
+                child: Text(v.toStringAsFixed(decimals), style: small),
               ),
             ),
           ),
