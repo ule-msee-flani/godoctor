@@ -164,6 +164,7 @@ Future<void> _render(
   WidgetTester tester,
   Widget screen, {
   _Orders? orders,
+  List<Override> extra = const [],
 }) async {
   tester.view.physicalSize = const Size(412, 915);
   tester.view.devicePixelRatio = 1;
@@ -189,6 +190,7 @@ Future<void> _render(
         familyRepositoryProvider.overrideWithValue(FakeFamily()),
         callRepositoryProvider.overrideWithValue(FakeCalls()),
         orderRepositoryProvider.overrideWithValue(orders ?? _Orders()),
+        ...extra,
       ],
       child: MaterialApp(theme: AppTheme.patientTheme, home: screen),
     ),
@@ -276,6 +278,22 @@ void main() {
     expect(find.text('Order from Afya Chemist'), findsOneWidget);
     expect(find.textContaining('Has all 2 · '), findsOneWidget);
     await _close(tester);
+  });
+
+  testWidgets('when no chemist has them, the prescription shows the way', (
+    tester,
+  ) async {
+    await _render(
+      tester,
+      const PrescriptionOrderScreen(prescriptionId: 'rx1'),
+      extra: [
+        prescriptionStockProvider.overrideWith((ref, key) async => const []),
+      ],
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text('Not in stock on GoDoctor yet'), findsOneWidget);
+    expect(find.text('Show my prescription'), findsOneWidget);
+    expect(find.text('Pharmacies near me'), findsOneWidget);
   });
 
   testWidgets('ordering a prescription sends its lines to that chemist', (

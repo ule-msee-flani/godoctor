@@ -121,19 +121,28 @@ class _PrescriptionOrderScreenState
             return const ErrorView(message: 'Prescription not found');
           }
           if (!prescription.isValid) {
-            return const EmptyView(
+            return _NextStep(
+              prescriptionId: prescription.id,
+              icon: LucideIcons.fileClock,
+              title: 'This prescription has expired',
               message:
-                  'This prescription has expired. Ask your doctor for a new one.',
-              icon: LucideIcons.fileX,
+                  'Prescriptions are only good for a while. A doctor can '
+                  'renew it after a quick visit.',
+              expired: true,
             );
           }
           final key = stockKeyFor(prescription);
           if (key.isEmpty) {
-            return const EmptyView(
-              message:
-                  'The medicines on this prescription were written by name, so '
-                  'they cannot be matched automatically. Show the prescription at any chemist.',
+            return _NextStep(
+              prescriptionId: prescription.id,
               icon: LucideIcons.store,
+              title: 'Show it at any chemist',
+              message:
+                  'These medicines were written by name, so we can'
+                  't match '
+                  'them to a chemist'
+                  's stock. Your prescription works at any '
+                  'chemist: show it on your phone.',
             );
           }
           return _body(prescription, key);
@@ -162,11 +171,14 @@ class _PrescriptionOrderScreenState
           patientLng: at?.lng,
         );
         if (ranked.isEmpty) {
-          return const EmptyView(
+          return _NextStep(
+            prescriptionId: prescription.id,
+            icon: LucideIcons.packageSearch,
+            title: 'Not in stock on GoDoctor yet',
             message:
-                'No chemist on GoDoctor has these medicines in stock right now. '
-                'You can still show your prescription at any chemist.',
-            icon: LucideIcons.packageX,
+                'No chemist here has these medicines right now. Your '
+                'prescription still works at any chemist: show it on your '
+                'phone, or download it as a PDF.',
           );
         }
         final selected =
@@ -341,20 +353,31 @@ class _ChemistOption extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(match.chemistName, style: theme.titleSmall),
-                      Text(
-                        [
-                          match.hasEverything
-                              ? 'Has all ${match.wanted}'
-                              : 'Has ${match.lines.length} of ${match.wanted}',
-                          if (match.km != null)
-                            '${match.km!.toStringAsFixed(1)} km',
-                        ].join(' · '),
-                        style: theme.bodySmall?.copyWith(
-                          color: match.hasEverything
-                              ? AppColors.success
-                              : AppColors.warning,
-                          fontWeight: FontWeight.w600,
-                        ),
+                      const SizedBox(height: 3),
+                      Row(
+                        children: [
+                          _Coverage(have: match.lines.length, of: match.wanted),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              [
+                                match.hasEverything
+                                    ? 'Has all ${match.wanted}'
+                                    : 'Has ${match.lines.length} of ${match.wanted}',
+                                if (match.km != null)
+                                  '${match.km!.toStringAsFixed(1)} km',
+                              ].join(' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.bodySmall?.copyWith(
+                                color: match.hasEverything
+                                    ? AppColors.success
+                                    : AppColors.warning,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -430,6 +453,114 @@ class _LineRow extends StatelessWidget {
                 : null,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// One dot per prescribed medicine, filled for each this chemist has.
+class _Coverage extends StatelessWidget {
+  const _Coverage({required this.have, required this.of});
+
+  final int have;
+  final int of;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = have >= of ? AppColors.success : AppColors.warning;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < of.clamp(0, 6); i++)
+          Container(
+            width: 7,
+            height: 7,
+            margin: const EdgeInsets.only(right: 3),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: i < have ? color : AppColors.border,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// When the app can't fill a prescription by itself, the way on: the
+/// prescription works at any chemist (or, if it ran out, a doctor renews it).
+class _NextStep extends StatelessWidget {
+  const _NextStep({
+    required this.prescriptionId,
+    required this.icon,
+    required this.title,
+    required this.message,
+    this.expired = false,
+  });
+
+  final String prescriptionId;
+  final IconData icon;
+  final String title;
+  final String message;
+  final bool expired;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final show = (
+      LucideIcons.fileText,
+      'Show my prescription',
+      '/patient/prescription/$prescriptionId',
+    );
+    final other = expired
+        ? (LucideIcons.stethoscope, 'See a doctor', '/patient/consult/doctors')
+        : (LucideIcons.store, 'Pharmacies near me', '/patient/pharmacies');
+    final (first, second) = expired ? (other, show) : (show, other);
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(28, 24, 28, 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            FadeSlideIn(
+              child: Container(
+                width: 96,
+                height: 96,
+                decoration: const BoxDecoration(
+                  color: AppColors.primarySoft,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, size: 40, color: AppColors.primary),
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: text.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: text.bodyMedium?.copyWith(
+                color: AppColors.inkSoft,
+                height: 1.45,
+              ),
+            ),
+            const SizedBox(height: 24),
+            FilledButton.icon(
+              onPressed: () => context.push(first.$3),
+              icon: Icon(first.$1, size: 18),
+              label: Text(first.$2),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () => context.push(second.$3),
+              icon: Icon(second.$1, size: 18),
+              label: Text(second.$2),
+            ),
+          ],
+        ),
       ),
     );
   }
