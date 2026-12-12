@@ -574,7 +574,7 @@ class _HealthProfileCard extends ConsumerWidget {
                   ),
                   const SizedBox(width: 12),
                   _Fact(
-                    icon: LucideIcons.gauge,
+                    icon: LucideIcons.personStanding,
                     label: 'BMI',
                     value: bmi == null
                         ? null

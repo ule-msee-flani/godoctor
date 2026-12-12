@@ -72,7 +72,7 @@ const kPreventiveChecks = <PreventiveCheck>[
         'and heart disease.',
     everyMonths: 12,
     minAge: 18,
-    icon: LucideIcons.heartPulse,
+    icon: LucideIcons.gauge,
     specialty: 'General Practice',
   ),
   PreventiveCheck(

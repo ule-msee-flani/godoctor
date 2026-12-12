@@ -57,7 +57,10 @@ const _scale = String.fromEnvironment('SCALE', defaultValue: '1');
 
 /// The app's theme, built once (see main).
 late final ThemeData _theme;
-const _w = 412.0, _h = 915.0;
+
+/// The screen in logical pixels. `--dart-define=WIDTH=360` tries a narrow
+/// phone.
+const _w = int.fromEnvironment('WIDTH', defaultValue: 412), _h = 915.0;
 
 Drug _d(
   String id,
@@ -177,6 +180,18 @@ class _Readings extends ProfileRepository {
             (30, 73.1),
           ])
             _r('weight', v, d),
+        ],
+        'pulse' => [
+          for (final (d, v) in const [(0, 78.0), (4, 72.0), (9, 70.0)])
+            _r('pulse', v, d),
+        ],
+        'temperature' => [
+          for (final (d, v) in const [(0, 38.4), (1, 37.8), (3, 36.9)])
+            _r('temperature', v, d),
+        ],
+        'oxygen' => [
+          for (final (d, v) in const [(0, 97.0), (5, 98.0), (12, 96.0)])
+            _r('oxygen', v, d),
         ],
         _ => const [],
       };
@@ -406,7 +421,7 @@ void main() {
       await _loadFonts();
       await AppAssets.load();
     });
-    tester.view.physicalSize = const Size(_w * 2, _h * 2);
+    tester.view.physicalSize = const Size(_w * 2.0, _h * 2);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
 
@@ -518,6 +533,20 @@ void main() {
       },
     );
     await render('readings_weight', _app('/patient/readings?kind=weight'));
+    await render('readings_oxygen', _app('/patient/readings?kind=oxygen'));
+    await render(
+      'readings_temperature',
+      _app('/patient/readings?kind=temperature'),
+    );
+    await render(
+      'log_temperature_f',
+      _app('/patient/readings?kind=temperature'),
+      then: () async {
+        await tester.tap(find.text('Add temperature'));
+        await settle();
+        await tester.enterText(find.byType(TextField).last, '100.4');
+      },
+    );
     // Take the app down here, so nothing it started outlives the run.
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));

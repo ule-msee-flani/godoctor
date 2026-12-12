@@ -116,6 +116,22 @@ interface Health {
 
 const REASONS = ['Patient asked for help', 'Clinical review', 'Complaint investigation', 'Safety concern', 'Legal request'];
 
+/** What each kind of reading is called, and its unit. */
+const READING_KINDS: Record<string, [name: string, unit: string]> = {
+  bp: ['Blood pressure', ' mmHg'],
+  sugar: ['Sugar', ' mmol/L'],
+  weight: ['Weight', ' kg'],
+  pulse: ['Heart rate', ' bpm'],
+  temperature: ['Temperature', ' °C'],
+  oxygen: ['Oxygen', '%'],
+};
+
+/** "Blood pressure 128/84 mmHg", "Oxygen 97%". */
+function readingText(r: Health['readings'][number]): string {
+  const [name, unit] = READING_KINDS[r.kind] ?? [label(r.kind), ''];
+  return `${name} ${r.value}${r.value2 ? `/${r.value2}` : ''}${unit}`;
+}
+
 export function PatientPage({ id }: { id: string }) {
   const { can } = useAuth();
   const dialog = useDialog();
@@ -201,7 +217,7 @@ export function PatientPage({ id }: { id: string }) {
                   ['Weight', health.weight_kg ? `${health.weight_kg} kg` : null],
                   ['Emergency contact', [health.emergency_contact_name, health.emergency_contact_phone].filter(Boolean).join(' · ')],
                   ['Latest readings', health.readings.length
-                    ? health.readings.map((r) => `${label(r.kind)} ${r.value}${r.value2 ? `/${r.value2}` : ''} (${date(r.taken_at)})`).join(' · ')
+                    ? health.readings.map((r) => `${readingText(r)} (${date(r.taken_at)})`).join(' · ')
                     : null],
                 ]} />
                 <Button variant="link" onClick={() => setHealth(null)}>Hide health details</Button>

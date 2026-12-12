@@ -346,6 +346,80 @@ void main() {
     await _close(tester);
   });
 
+  test('patient card: the latest heart rate, temperature and oxygen', () {
+    final card = PatientCard.fromMap({
+      'user_id': 'p',
+      'name': 'A',
+      'pulse': 72,
+      'pulse_at': '2026-12-12T08:00:00Z',
+      'temperature': 36.9,
+      'oxygen': 97,
+    });
+    expect(card.pulse, 72);
+    expect(card.pulseAt, isNotNull);
+    expect(card.temperature, 36.9);
+    expect(card.temperatureAt, isNull);
+    expect(card.oxygen, 97);
+    expect(card.hasReadings, isTrue);
+    expect(const PatientCard(userId: 'p', name: 'A').hasReadings, isFalse);
+  });
+
+  testWidgets('patient card: four numbers sit in rows of three', (
+    tester,
+  ) async {
+    await _host(
+      tester,
+      Builder(
+        builder: (context) => Scaffold(
+          body: Center(
+            child: FilledButton(
+              onPressed: () => showPatientCard(
+                context,
+                'p1',
+                preloaded: PatientCard(
+                  userId: 'p1',
+                  name: 'Amina Hassan',
+                  allergies: 'None',
+                  bpSys: 128,
+                  bpDia: 84,
+                  bpAt: DateTime(2026, 12, 10),
+                  pulse: 72,
+                  temperature: 38.4,
+                  temperatureAt: DateTime(2026, 12, 11),
+                  oxygen: 97,
+                ),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+      [profileRepositoryProvider.overrideWithValue(_Profiles())],
+    );
+    await tester.tap(find.text('open'));
+    await _pump(tester);
+    await tester.scrollUntilVisible(
+      find.text('Oxygen'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Latest numbers'), findsOneWidget);
+    expect(find.text('128/84'), findsOneWidget);
+    expect(find.text('Heart rate'), findsOneWidget);
+    expect(find.text('72'), findsOneWidget);
+    expect(find.text('38.4'), findsOneWidget);
+    expect(find.text('°C · 11 Dec'), findsOneWidget);
+    expect(find.text('97'), findsOneWidget);
+    // Three a row: the fourth starts a row of its own, a third wide.
+    final bp = tester.getSize(find.text('Blood pressure'));
+    final first = tester.getTopLeft(find.text('Blood pressure'));
+    final oxygen = tester.getTopLeft(find.text('Oxygen'));
+    expect(oxygen.dy, greaterThan(first.dy + bp.height));
+    expect(oxygen.dx, closeTo(first.dx, 1));
+    expect(tester.takeException(), isNull);
+    await _close(tester);
+  });
+
   testWidgets('rate the pharmacy from a completed order', (tester) async {
     final orders = _Orders(_fulfilled());
     await _host(tester, const OrderTrackingScreen(orderId: 'o1'), [

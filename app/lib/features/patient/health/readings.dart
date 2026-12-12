@@ -18,27 +18,38 @@ import '../../../data/repositories/repository_errors.dart';
 import '../../../services/live_updates.dart';
 import 'health_insights.dart';
 
-/// The three things a patient can track.
-enum ReadingKind { bp, sugar, weight }
+/// What a patient can track: blood pressure, sugar and weight, then the vital
+/// signs heart rate, temperature and blood oxygen. The order is the order on
+/// screen, in rows of three.
+enum ReadingKind { bp, sugar, weight, pulse, temperature, oxygen }
 
 extension ReadingKindLook on ReadingKind {
   String get label => switch (this) {
     ReadingKind.bp => 'Blood pressure',
     ReadingKind.sugar => 'Blood sugar',
     ReadingKind.weight => 'Weight',
+    ReadingKind.pulse => 'Heart rate',
+    ReadingKind.temperature => 'Temperature',
+    ReadingKind.oxygen => 'Oxygen level',
   };
 
-  /// One word, for tiles and switches.
+  /// One short word, for tiles and switches.
   String get shortLabel => switch (this) {
     ReadingKind.bp => 'Pressure',
     ReadingKind.sugar => 'Sugar',
     ReadingKind.weight => 'Weight',
+    ReadingKind.pulse => 'Pulse',
+    ReadingKind.temperature => 'Temp',
+    ReadingKind.oxygen => 'Oxygen',
   };
 
   IconData get icon => switch (this) {
-    ReadingKind.bp => LucideIcons.heartPulse,
+    ReadingKind.bp => LucideIcons.gauge,
     ReadingKind.sugar => LucideIcons.droplet,
     ReadingKind.weight => LucideIcons.scale,
+    ReadingKind.pulse => LucideIcons.heartPulse,
+    ReadingKind.temperature => LucideIcons.thermometer,
+    ReadingKind.oxygen => LucideIcons.wind,
   };
 
   /// The healthy band shaded on the chart (null: none).
@@ -46,7 +57,20 @@ extension ReadingKindLook on ReadingKind {
     ReadingKind.bp => (90, 120),
     ReadingKind.sugar => (3.9, 5.6),
     ReadingKind.weight => null,
+    ReadingKind.pulse => (60, 100),
+    ReadingKind.temperature => (36, 37.5),
+    ReadingKind.oxygen => (95, 100),
   };
+
+  /// Decimal places worth showing.
+  int get decimals => switch (this) {
+    ReadingKind.sugar || ReadingKind.weight || ReadingKind.temperature => 1,
+    _ => 0,
+  };
+
+  /// The most a reading can be, where there's such a limit: a chart's scale
+  /// stops there.
+  double? get ceiling => this == ReadingKind.oxygen ? 100 : null;
 }
 
 // Two series on the blood pressure chart (checked for colour-blind
@@ -74,6 +98,8 @@ final readingsProvider = FutureProvider.autoDispose
 Future<void> logReading(BuildContext context, WidgetRef ref) async {
   final kind = await showModalBottomSheet<ReadingKind>(
     context: context,
+    // Six options are taller than the default sheet on a small phone.
+    isScrollControlled: true,
     showDragHandle: true,
     builder: (_) => const _KindPicker(),
   );
@@ -96,9 +122,10 @@ Future<void> addReading(
   if (added == true && context.mounted) ref.invalidate(readingsProvider(kind));
 }
 
-/// Health tab: "Your numbers". The latest blood pressure, sugar and weight
-/// on one brand-blue card, each with a sparkline of its recent readings,
-/// the logging streak, and Log to add one right here.
+/// Health tab: "Your numbers". The latest of each kind on one brand-blue
+/// card, in two rows of three (blood pressure, sugar, weight; heart rate,
+/// temperature, oxygen), each with a sparkline of its recent readings, the
+/// logging streak, and Log to add one right here.
 class YourNumbersCard extends ConsumerWidget {
   const YourNumbersCard({super.key});
 
@@ -175,15 +202,20 @@ class YourNumbersCard extends ConsumerWidget {
                   ],
                 ),
                 const SizedBox(height: 14),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (final k in ReadingKind.values) ...[
-                      if (k != ReadingKind.bp) const SizedBox(width: 8),
-                      Expanded(child: _NumberTile(kind: k)),
-                    ],
-                  ],
-                ),
+                for (var row = 0; row < ReadingKind.values.length; row += 3)
+                  Padding(
+                    padding: EdgeInsets.only(top: row == 0 ? 0 : 8),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final k
+                            in ReadingKind.values.skip(row).take(3)) ...[
+                          if (k.index > row) const SizedBox(width: 8),
+                          Expanded(child: _NumberTile(kind: k)),
+                        ],
+                      ],
+                    ),
+                  ),
               ],
             ),
           ),
@@ -262,14 +294,19 @@ class _NumberTile extends ConsumerWidget {
                 children: [
                   IconPlate(icon: kind.icon, size: 26, iconSize: 14, radius: 8),
                   const SizedBox(width: 6),
+                  // On narrow phones a word shrinks a little rather than
+                  // losing its end.
                   Expanded(
-                    child: Text(
-                      kind.shortLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: text.labelSmall?.copyWith(
-                        color: AppColors.inkSoft,
-                        fontWeight: FontWeight.w600,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        kind.shortLabel,
+                        maxLines: 1,
+                        style: text.labelSmall?.copyWith(
+                          color: AppColors.inkSoft,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),
@@ -280,7 +317,7 @@ class _NumberTile extends ConsumerWidget {
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  latest?.display ?? '—',
+                  latest?.compact ?? '—',
                   style: text.titleLarge?.copyWith(
                     fontWeight: FontWeight.w800,
                     height: 1.1,
@@ -481,7 +518,7 @@ class _KindPicker extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final text = Theme.of(context).textTheme;
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -492,13 +529,13 @@ class _KindPicker extends ConsumerWidget {
               textAlign: TextAlign.center,
               style: text.titleLarge?.copyWith(fontWeight: FontWeight.w800),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             for (final k in ReadingKind.values) ...[
               _KindOption(
                 kind: k,
                 latest: ref.watch(readingsProvider(k)).valueOrNull?.firstOrNull,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
             ],
           ],
         ),
@@ -527,10 +564,10 @@ class _KindOption extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         onTap: () => Navigator.of(context).pop(kind),
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
           child: Row(
             children: [
-              IconPlate(icon: kind.icon, size: 44, radius: 13),
+              IconPlate(icon: kind.icon, size: 40, iconSize: 19, radius: 12),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -538,6 +575,8 @@ class _KindOption extends StatelessWidget {
                   children: [
                     Text(
                       kind.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: text.titleSmall?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
@@ -545,7 +584,7 @@ class _KindOption extends StatelessWidget {
                     Text(
                       last == null
                           ? 'No readings yet'
-                          : 'Last: ${last.display} ${last.unit} · '
+                          : 'Last: ${last.withUnit} · '
                                 '${formatDayShort(last.takenAt)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -587,13 +626,14 @@ extension ReadingRangeLook on ReadingRange {
   };
 }
 
-/// Track blood pressure, sugar and weight: the latest number big with how
-/// it moved, the trend over 7, 30 or 90 days with its average, lowest and
-/// highest, and every reading.
+/// Track blood pressure, sugar, weight, heart rate, temperature and oxygen:
+/// the latest number big with how it moved, the trend over 7, 30 or 90 days
+/// with its average, lowest and highest, and every reading.
 class ReadingsScreen extends ConsumerStatefulWidget {
   const ReadingsScreen({super.key, this.initial});
 
-  /// 'bp', 'sugar' or 'weight'.
+  /// A [ReadingKind]'s name: 'bp', 'sugar', 'weight', 'pulse',
+  /// 'temperature' or 'oxygen'.
   final String? initial;
 
   @override
@@ -632,19 +672,10 @@ class _ReadingsScreenState extends ConsumerState<ReadingsScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
         children: [
-          SegmentedButton<ReadingKind>(
-            showSelectedIcon: false,
-            segments: [
-              for (final k in ReadingKind.values)
-                ButtonSegment(
-                  value: k,
-                  label: Text(k.shortLabel),
-                  icon: Icon(k.icon, size: 16),
-                ),
-            ],
-            selected: {_kind},
-            onSelectionChanged: (s) => setState(() {
-              _kind = s.first;
+          _KindTabs(
+            selected: _kind,
+            onSelect: (k) => setState(() {
+              _kind = k;
               _range = null;
             }),
           ),
@@ -755,6 +786,111 @@ class _ReadingsScreenState extends ConsumerState<ReadingsScreen> {
             },
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Which number the page shows: the six kinds in two rows of three, the
+/// chosen one filled in brand blue.
+class _KindTabs extends StatelessWidget {
+  const _KindTabs({required this.selected, required this.onSelect});
+
+  final ReadingKind selected;
+  final ValueChanged<ReadingKind> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    const kinds = ReadingKind.values;
+    return Column(
+      children: [
+        for (var row = 0; row < kinds.length; row += 3)
+          Padding(
+            padding: EdgeInsets.only(top: row == 0 ? 0 : 8),
+            child: Row(
+              children: [
+                for (final k in kinds.skip(row).take(3)) ...[
+                  if (k.index > row) const SizedBox(width: 8),
+                  Expanded(
+                    child: _KindTab(
+                      key: ValueKey('kind-${k.name}'),
+                      kind: k,
+                      selected: k == selected,
+                      onTap: () => onSelect(k),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _KindTab extends StatelessWidget {
+  const _KindTab({
+    super.key,
+    required this.kind,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final ReadingKind kind;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = selected ? AppColors.white : AppColors.ink;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: kind.label,
+      excludeSemantics: true,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onTap();
+          },
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            height: 42,
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              color: selected ? AppColors.primary : AppColors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: selected ? AppColors.primary : AppColors.border,
+              ),
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    kind.icon,
+                    size: 16,
+                    color: selected ? AppColors.white : AppColors.primaryDark,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    kind.shortLabel,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      color: fg,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1179,11 +1315,15 @@ class _LevelChip extends StatelessWidget {
         children: [
           Icon(icon, size: 14, color: color),
           const SizedBox(width: 6),
-          Text(
-            label,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: AppColors.ink,
-              fontWeight: FontWeight.w700,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: AppColors.ink,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],
@@ -1252,6 +1392,10 @@ class ReadingsChart extends StatelessWidget {
     final step = niceStep((hi - lo + pad * 2) / 4);
     lo = ((lo - pad) / step).floorToDouble() * step;
     hi = ((hi + pad) / step).ceilToDouble() * step;
+    // Oxygen can't pass 100%, so neither does its scale. (Every round step
+    // divides 100, so the top label stays round.)
+    final ceiling = kind.ceiling;
+    if (ceiling != null && hi > ceiling && lo < ceiling) hi = ceiling;
     final decimals = step < 1 ? 1 : 0;
     final last = readings.length - 1;
     final fmt = DateFormat('d MMM');
@@ -1325,8 +1469,14 @@ class ReadingsChart extends StatelessWidget {
                 if (i < 0 || i > last || (last - i) % every != 0) {
                   return const SizedBox.shrink();
                 }
+                // The first and last dates sit under the ends of the line;
+                // keep them inside the chart rather than cut at the edge.
                 return SideTitleWidget(
                   meta: meta,
+                  fitInside: SideTitleFitInsideData.fromTitleMeta(
+                    meta,
+                    distanceFromEdge: 0,
+                  ),
                   child: Text(fmt.format(readings[i].takenAt), style: small),
                 );
               },
@@ -1340,7 +1490,7 @@ class ReadingsChart extends StatelessWidget {
             getTooltipItems: (spots) => [
               for (final s in spots)
                 LineTooltipItem(
-                  s.y.toStringAsFixed(kind == ReadingKind.sugar ? 1 : 0),
+                  s.y.toStringAsFixed(kind.decimals),
                   const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w700,
@@ -1407,12 +1557,15 @@ class _ReadingRow extends ConsumerWidget {
             ),
             Expanded(
               child: Text(
-                '${reading.display} ${reading.unit}',
+                reading.withUnit,
                 style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
               ),
             ),
             if (level != null)
-              _LevelChip(level: level.level, label: level.label),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 160),
+                child: _LevelChip(level: level.level, label: level.label),
+              ),
           ],
         ),
       ),
@@ -1420,7 +1573,8 @@ class _ReadingRow extends ConsumerWidget {
   }
 }
 
-/// Log a reading: big number fields, and for sugar, when it was taken.
+/// Log a reading: big number fields, a line on how to take it, for sugar
+/// when it was taken, and a fix for a temperature typed in °F.
 class AddReadingSheet extends ConsumerStatefulWidget {
   const AddReadingSheet({super.key, required this.kind});
 
@@ -1449,17 +1603,34 @@ class _AddReadingSheetState extends ConsumerState<AddReadingSheet> {
 
   bool get _valid {
     final a = _num(_a);
+    if (a == null) return false;
     return switch (widget.kind) {
       ReadingKind.bp =>
-        a != null &&
-            a >= 50 &&
-            a <= 260 &&
-            (_num(_b) ?? 0) >= 30 &&
-            (_num(_b) ?? 0) <= 180,
-      ReadingKind.sugar => a != null && a >= 1 && a <= 40,
-      ReadingKind.weight => a != null && a >= 2 && a <= 350,
+        a >= 50 && a <= 260 && (_num(_b) ?? 0) >= 30 && (_num(_b) ?? 0) <= 180,
+      ReadingKind.sugar => a >= 1 && a <= 40,
+      ReadingKind.weight => a >= 2 && a <= 350,
+      ReadingKind.pulse => a >= 25 && a <= 250,
+      ReadingKind.temperature => a >= 30 && a <= 45,
+      ReadingKind.oxygen => a >= 50 && a <= 100,
     };
   }
+
+  /// A temperature typed in °F (86 to 113 °F is 30 to 45 °C), in °C.
+  double? get _fahrenheitAsCelsius {
+    if (widget.kind != ReadingKind.temperature) return null;
+    final a = _num(_a);
+    if (a == null || a < 86 || a > 113) return null;
+    return (a - 32) * 5 / 9;
+  }
+
+  /// How to take it, under the field.
+  String? get _how => switch (widget.kind) {
+    ReadingKind.bp => 'Top number / bottom number (mmHg)',
+    ReadingKind.pulse => 'Beats a minute, after sitting still for 5 minutes',
+    ReadingKind.temperature => 'In °C, from a thermometer',
+    ReadingKind.oxygen => 'From a pulse oximeter on your finger, at rest',
+    _ => null,
+  };
 
   Future<void> _save() async {
     setState(() {
@@ -1530,16 +1701,39 @@ class _AddReadingSheetState extends ConsumerState<AddReadingSheet> {
             ),
             ReadingKind.sugar => _field(_a, '5.4', 'mmol/L'),
             ReadingKind.weight => _field(_a, '70', 'kg'),
+            ReadingKind.pulse => _field(_a, '72', 'bpm'),
+            ReadingKind.temperature => _field(_a, '36.8', '°C'),
+            ReadingKind.oxygen => _field(_a, '97', '%'),
           },
-          if (widget.kind == ReadingKind.bp)
+          if (_how case final how?)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
-                'Top number / bottom number (mmHg)',
+                how,
                 textAlign: TextAlign.center,
                 style: text.bodySmall,
               ),
             ),
+          if (_fahrenheitAsCelsius case final c?) ...[
+            const SizedBox(height: 10),
+            Text(
+              'That looks like °F. In °C it\'s ${c.toStringAsFixed(1)}.',
+              textAlign: TextAlign.center,
+              style: text.bodySmall?.copyWith(color: AppColors.inkSoft),
+            ),
+            Center(
+              child: TextButton(
+                onPressed: () => setState(() {
+                  final t = c.toStringAsFixed(1);
+                  _a.value = TextEditingValue(
+                    text: t,
+                    selection: TextSelection.collapsed(offset: t.length),
+                  );
+                }),
+                child: Text('Use ${c.toStringAsFixed(1)} °C'),
+              ),
+            ),
+          ],
           if (widget.kind == ReadingKind.sugar) ...[
             const SizedBox(height: 14),
             Wrap(

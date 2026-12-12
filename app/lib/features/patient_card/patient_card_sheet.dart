@@ -325,7 +325,8 @@ class _Section extends StatelessWidget {
   }
 }
 
-/// Their latest numbers, each with when it was taken.
+/// Their latest numbers, each with when it was taken: up to three in a row,
+/// more in rows of three.
 class _Readings extends StatelessWidget {
   const _Readings({required this.card});
 
@@ -336,38 +337,67 @@ class _Readings extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final day = DateFormat('d MMM');
     Widget tile(String label, String value, String unit, DateTime? at) =>
-        Expanded(
-          child: Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              gradient: AppColors.skyGradient,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: text.labelSmall?.copyWith(color: AppColors.inkSoft),
-                ),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    value,
-                    style: text.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            gradient: AppColors.skyGradient,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: text.labelSmall?.copyWith(color: AppColors.inkSoft),
+              ),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  value,
+                  style: text.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
-                Text(
-                  at == null ? unit : '$unit · ${day.format(at)}',
-                  style: text.labelSmall?.copyWith(color: AppColors.inkSoft),
-                ),
-              ],
-            ),
+              ),
+              Text(
+                at == null ? unit : '$unit · ${day.format(at)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: text.labelSmall?.copyWith(color: AppColors.inkSoft),
+              ),
+            ],
           ),
         );
+    final tiles = [
+      if (card.bpSys != null)
+        tile(
+          'Blood pressure',
+          '${card.bpSys!.round()}/${card.bpDia?.round() ?? '–'}',
+          'mmHg',
+          card.bpAt,
+        ),
+      if (card.sugar != null)
+        tile('Sugar', card.sugar!.toStringAsFixed(1), 'mmol/L', card.sugarAt),
+      if (card.weight != null)
+        tile('Weight', card.weight!.toStringAsFixed(1), 'kg', card.weightAt),
+      if (card.pulse != null)
+        tile('Heart rate', '${card.pulse!.round()}', 'bpm', card.pulseAt),
+      if (card.temperature != null)
+        tile(
+          'Temperature',
+          card.temperature!.toStringAsFixed(1),
+          '°C',
+          card.temperatureAt,
+        ),
+      if (card.oxygen != null)
+        tile('Oxygen', '${card.oxygen!.round()}', '%', card.oxygenAt),
+    ];
+    if (tiles.isEmpty) return const SizedBox.shrink();
+    // One row stretches to fit; past three, every tile keeps a third.
+    final perRow = tiles.length <= 3 ? tiles.length : 3;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -375,37 +405,20 @@ class _Readings extends StatelessWidget {
           'Latest numbers',
           style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
         ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            if (card.bpSys != null)
-              tile(
-                'Blood pressure',
-                '${card.bpSys!.round()}/${card.bpDia?.round() ?? '–'}',
-                'mmHg',
-                card.bpAt,
-              ),
-            if (card.bpSys != null &&
-                (card.sugar != null || card.weight != null))
-              const SizedBox(width: 8),
-            if (card.sugar != null)
-              tile(
-                'Sugar',
-                card.sugar!.toStringAsFixed(1),
-                'mmol/L',
-                card.sugarAt,
-              ),
-            if (card.sugar != null && card.weight != null)
-              const SizedBox(width: 8),
-            if (card.weight != null)
-              tile(
-                'Weight',
-                card.weight!.toStringAsFixed(1),
-                'kg',
-                card.weightAt,
-              ),
-          ],
-        ),
+        for (var row = 0; row < tiles.length; row += perRow)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Row(
+              children: [
+                for (var i = row; i < row + perRow; i++) ...[
+                  if (i > row) const SizedBox(width: 8),
+                  Expanded(
+                    child: i < tiles.length ? tiles[i] : const SizedBox(),
+                  ),
+                ],
+              ],
+            ),
+          ),
       ],
     );
   }

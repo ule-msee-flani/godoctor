@@ -31,10 +31,11 @@ class ReadingStats {
   /// rating.
   final double? normalShare;
 
-  /// "126/80", "5.6" or "72.4", like a reading's own display.
+  /// "126/80", "5.6", "72.4", "74", "36.9" or "97", like a reading's own
+  /// display.
   String averageDisplay(String kind) => switch (kind) {
     'bp' => '${average.round()}/${average2?.round() ?? '–'}',
-    'weight' => average.toStringAsFixed(1),
+    'pulse' || 'oxygen' => '${average.round()}',
     _ => average.toStringAsFixed(1),
   };
 }
@@ -107,6 +108,9 @@ enum TrendDirection { up, down, steady }
   final steadyWithin = switch (latest.kind) {
     'bp' => 3.0,
     'sugar' => 0.3,
+    'pulse' => 5.0,
+    'temperature' => 0.3,
+    'oxygen' => 1.5,
     _ => 0.5,
   };
   return (
@@ -119,14 +123,19 @@ enum TrendDirection { up, down, steady }
   );
 }
 
-/// "Up 6 mmHg", "Down 0.8 kg", "About the same".
+/// "Up 6 mmHg", "Down 0.8 kg", "Up 12 bpm", "Down 1.2 °C", "Down 3%",
+/// "About the same".
 String trendLabel(String kind, ({TrendDirection direction, double change}) t) {
   if (t.direction == TrendDirection.steady) return 'About the same';
   final size = t.change.abs();
   final amount = switch (kind) {
     'bp' => '${size.round()} mmHg',
     'sugar' => '${size.toStringAsFixed(1)} mmol/L',
-    _ => '${size.toStringAsFixed(1)} kg',
+    'weight' => '${size.toStringAsFixed(1)} kg',
+    'pulse' => '${size.round()} bpm',
+    'temperature' => '${size.toStringAsFixed(1)} °C',
+    'oxygen' => '${size.round()}%',
+    _ => size.toStringAsFixed(1),
   };
   return '${t.direction == TrendDirection.up ? 'Up' : 'Down'} $amount';
 }

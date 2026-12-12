@@ -34,10 +34,12 @@ HealthReading _bp(int sys, int dia, Duration ago, {String id = ''}) =>
       takenAt: _now.subtract(ago),
     );
 
-HealthReading _kg(double kg, Duration ago) => HealthReading(
-  id: 'w-$kg-${ago.inHours}',
-  kind: 'weight',
-  value: kg,
+HealthReading _kg(double kg, Duration ago) => _r('weight', kg, ago);
+
+HealthReading _r(String kind, double value, Duration ago) => HealthReading(
+  id: '$kind-$value-${ago.inHours}',
+  kind: kind,
+  value: value,
   takenAt: _now.subtract(ago),
 );
 
@@ -55,6 +57,11 @@ class _Profiles extends ProfileRepository {
           _kg(71.2, const Duration(days: 1)),
           _kg(72.0, const Duration(days: 9)),
         ],
+        'temperature' => [
+          _r('temperature', 38.4, const Duration(hours: 3)),
+          _r('temperature', 36.9, const Duration(days: 2)),
+        ],
+        'oxygen' => [_r('oxygen', 97, const Duration(hours: 1))],
         _ => const [],
       };
 }
@@ -202,6 +209,56 @@ void main() {
       expect(loggingStreakWeeks(const [], wed), 0);
     });
 
+    test('heart rate, temperature and oxygen: levels, units, trends', () {
+      HealthReading now(String kind, double v) => _r(kind, v, Duration.zero);
+      String? level(String kind, double v) => readingLevel(now(kind, v))?.label;
+      expect(level('pulse', 72), 'Normal');
+      expect(level('pulse', 55), 'A little low');
+      expect(level('pulse', 110), 'A little high');
+      expect(level('pulse', 130), 'High');
+      expect(level('pulse', 160), 'Very high: get help now');
+      expect(level('temperature', 36.8), 'Normal');
+      expect(level('temperature', 37.6), 'Slightly raised');
+      expect(level('temperature', 38.4), 'Fever');
+      expect(level('temperature', 39.2), 'High fever');
+      expect(level('temperature', 40.1), 'Very high: get help now');
+      expect(level('temperature', 35.5), 'A little low');
+      expect(level('oxygen', 97), 'Normal');
+      expect(level('oxygen', 94), 'A little low');
+      expect(level('oxygen', 92), 'Low: get help now');
+      expect(level('weight', 70), isNull);
+
+      expect(now('pulse', 72.4).withUnit, '72 bpm');
+      expect(now('temperature', 36.8).withUnit, '36.8 °C');
+      expect(now('temperature', 36.8).compact, '36.8°');
+      expect(now('oxygen', 97).withUnit, '97%');
+      expect(now('oxygen', 97).compact, '97%');
+      expect(now('bp', 120).compact, '120/–');
+
+      final faster = readingTrend([
+        now('pulse', 90),
+        _r('pulse', 72, const Duration(days: 1)),
+      ])!;
+      expect(trendLabel('pulse', faster), 'Up 18 bpm');
+      final cooler = readingTrend([
+        now('temperature', 36.9),
+        _r('temperature', 38.4, const Duration(hours: 8)),
+      ])!;
+      expect(trendLabel('temperature', cooler), 'Down 1.5 °C');
+      final oxygen = readingTrend([
+        now('oxygen', 97),
+        _r('oxygen', 98, const Duration(days: 1)),
+      ])!;
+      expect(oxygen.direction, TrendDirection.steady, reason: 'within 1.5');
+      expect(
+        readingStats([
+          now('pulse', 70),
+          now('pulse', 75),
+        ])!.averageDisplay('pulse'),
+        '73',
+      );
+    });
+
     test('chart steps are round numbers', () {
       expect(niceStep(20.25), 20);
       expect(niceStep(0.62), 0.5);
@@ -273,8 +330,17 @@ void main() {
     expect(find.text('Slightly high'), findsOneWidget);
     expect(find.text('71.2'), findsOneWidget);
     expect(find.text('Down 0.8 kg'), findsOneWidget);
-    expect(find.text('Not logged yet'), findsOneWidget, reason: 'no sugar');
-    expect(find.byType(Sparkline), findsNWidgets(3));
+    // The vital signs, with their units where they're a symbol.
+    expect(find.text('38.4°'), findsOneWidget);
+    expect(find.text('Fever'), findsOneWidget);
+    expect(find.text('97%'), findsOneWidget);
+    expect(find.text('Normal'), findsOneWidget);
+    expect(
+      find.text('Not logged yet'),
+      findsNWidgets(2),
+      reason: 'no sugar, no heart rate',
+    );
+    expect(find.byType(Sparkline), findsNWidgets(6));
     // Readings this week and the weeks before (how many depends on today).
     expect(find.textContaining('weeks in a row'), findsOneWidget);
 
@@ -317,7 +383,10 @@ void main() {
     await _pump(tester);
     expect(find.text('Log a reading'), findsOneWidget);
     expect(find.textContaining('Last: 134/82 mmHg'), findsOneWidget);
-    expect(find.text('No readings yet'), findsOneWidget);
+    expect(find.textContaining('Last: 97%'), findsOneWidget);
+    expect(find.textContaining('Last: 38.4 °C'), findsOneWidget);
+    expect(find.text('Heart rate'), findsOneWidget);
+    expect(find.text('No readings yet'), findsNWidgets(2));
     await tester.tap(find.text('Blood sugar'));
     await _pump(tester);
     expect(find.text('Log blood sugar'), findsOneWidget);
@@ -344,6 +413,53 @@ void main() {
     await _pump(tester);
     expect(find.byType(ReadingsChart), findsNothing);
     expect(find.textContaining('Fewer than two readings'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a temperature typed in °F is offered in °C', (tester) async {
+    await _render(
+      tester,
+      const Scaffold(body: AddReadingSheet(kind: ReadingKind.temperature)),
+    );
+    expect(find.text('Log temperature'), findsOneWidget);
+    expect(find.text('In °C, from a thermometer'), findsOneWidget);
+    FilledButton save() => tester.widget(find.byType(FilledButton));
+    await tester.enterText(find.byType(TextField), '100.4');
+    await _pump(tester);
+    expect(find.textContaining('That looks like °F'), findsOneWidget);
+    expect(save().onPressed, isNull, reason: 'not a °C reading yet');
+    await tester.tap(find.text('Use 38.0 °C'));
+    await _pump(tester);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      '38.0',
+    );
+    expect(find.textContaining('That looks like °F'), findsNothing);
+    expect(save().onPressed, isNotNull);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('oxygen and temperature have pages of their own', (tester) async {
+    await _render(tester, const ReadingsScreen(initial: 'oxygen'));
+    expect(find.text('97'), findsOneWidget, reason: 'the latest, big');
+    expect(find.text('97%'), findsOneWidget, reason: 'in the list');
+    expect(find.text('Normal'), findsNWidgets(2));
+    expect(find.text('Add oxygen level'), findsOneWidget);
+    // Switch to temperature: a fever, up on the reading before.
+    await tester.tap(find.byKey(const ValueKey('kind-temperature')));
+    await _pump(tester);
+    expect(find.text('38.4'), findsNWidgets(2), reason: 'latest and highest');
+    expect(find.text('Fever'), findsNWidgets(2));
+    expect(find.text('Up 1.5 °C on your last readings'), findsOneWidget);
+    expect(find.byType(ReadingsChart), findsOneWidget);
+    expect(find.text('1 of 2'), findsOneWidget);
+    expect(find.text('Add temperature'), findsOneWidget);
+    // Heart rate isn't logged yet.
+    await tester.tap(find.byKey(const ValueKey('kind-pulse')));
+    await _pump(tester);
+    expect(find.text('No heart rate readings yet'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

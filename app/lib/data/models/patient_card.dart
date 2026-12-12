@@ -22,6 +22,12 @@ class PatientCard {
     this.sugarAt,
     this.weight,
     this.weightAt,
+    this.pulse,
+    this.pulseAt,
+    this.temperature,
+    this.temperatureAt,
+    this.oxygen,
+    this.oxygenAt,
   });
 
   final String userId;
@@ -48,7 +54,20 @@ class PatientCard {
   final double? weight;
   final DateTime? weightAt;
 
-  bool get hasReadings => bpSys != null || sugar != null || weight != null;
+  /// Beats a minute.
+  final double? pulse;
+  final DateTime? pulseAt;
+
+  /// °C.
+  final double? temperature;
+  final DateTime? temperatureAt;
+
+  /// % saturation.
+  final double? oxygen;
+  final DateTime? oxygenAt;
+
+  bool get hasReadings =>
+      [bpSys, sugar, weight, pulse, temperature, oxygen].any((v) => v != null);
 
   String get displayName => name.trim().isEmpty ? 'GoDoctor patient' : name;
 
@@ -96,6 +115,12 @@ class PatientCard {
     sugarAt: _when(m['sugar_at']),
     weight: (m['weight'] as num?)?.toDouble(),
     weightAt: _when(m['weight_at']),
+    pulse: (m['pulse'] as num?)?.toDouble(),
+    pulseAt: _when(m['pulse_at']),
+    temperature: (m['temperature'] as num?)?.toDouble(),
+    temperatureAt: _when(m['temperature_at']),
+    oxygen: (m['oxygen'] as num?)?.toDouble(),
+    oxygenAt: _when(m['oxygen_at']),
   );
 
   static DateTime? _when(Object? v) =>
