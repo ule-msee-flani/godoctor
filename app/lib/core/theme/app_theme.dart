@@ -17,9 +17,15 @@ class AppTheme {
     // size. Without it, styles we don't override (labelMedium, displaySmall...)
     // have no size, and `professionalTheme`'s `.apply(fontSizeFactor: ...)`
     // throws -- which crashed every doctor, chemist and admin screen.
-    final base = Typography.material2021(
-      platform: TargetPlatform.android,
-    ).black.merge(Typography.englishLike2021);
+    //
+    // Sizes first, then colours: merging the other way round returns the
+    // size-only styles untouched (they don't inherit), so every style we
+    // don't override below (labelSmall, labelMedium, displayMedium...) had
+    // no colour at all, and Flutter draws such text white: blank labels on
+    // light cards.
+    final base = Typography.englishLike2021
+        .merge(Typography.material2021(platform: TargetPlatform.android).black)
+        .apply(bodyColor: ink, displayColor: ink);
     return GoogleFonts.interTextTheme(base).copyWith(
       displayLarge: GoogleFonts.inter(
         fontSize: 40,
