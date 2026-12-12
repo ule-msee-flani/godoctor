@@ -1,0 +1,3 @@
+Log your heart rate, temperature and oxygen level on the Health tab, next to your blood pressure, sugar and weight
+Each number shows whether it's normal, how it has changed and a chart over 7, 30 or 90 days, and a fever or low oxygen is flagged clearly
+Doctors and pharmacies you visit see your latest heart rate, temperature and oxygen on your health card
