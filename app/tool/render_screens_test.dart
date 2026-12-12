@@ -3,12 +3,17 @@
 //
 //   flutter test tool/render_screens_test.dart --dart-define=OUT=<folder>
 //
-// Add --dart-define=SCALE=3 for phone-sharp pictures (3 pixels a point).
+// Add --dart-define=SCALE=3 for phone-sharp pictures (3 pixels a point),
+// --dart-define=ONLY=home,health_tab to draw just those screens, and
+// --dart-define=INTER=<folder> to draw with the real Inter: a folder of
+// Inter-100.ttf ... Inter-900.ttf, the files Google Fonts serves the app
+// (their addresses and hashes are in google_fonts' part_i.g.dart).
 //
 // Writes <folder>/<name>.png for each screen below. It's a "test" only
 // because that's the easiest way to get dart:ui drawing without a device.
-// It works offline: the app's font (Inter, from Google Fonts) is stood in
-// for by Segoe UI, which Windows has, and icons come from the Lucide font.
+// It works offline: without INTER, the app's font (Inter, from Google
+// Fonts) is stood in for by Segoe UI, which Windows has, and icons come
+// from the Lucide font.
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -48,12 +53,25 @@ import 'package:godoctor_app/features/patient/health/health_story_screen.dart';
 import 'package:godoctor_app/features/patient/health/readings.dart';
 import 'package:godoctor_app/features/patient/screens/medicine_detail_screen.dart';
 import 'package:godoctor_app/features/patient/screens/medicine_search_screen.dart';
+import 'package:godoctor_app/core/widgets/floating_nav_bar.dart';
+import 'package:godoctor_app/data/providers/appointment_providers.dart';
+import 'package:godoctor_app/data/providers/notification_providers.dart';
+import 'package:godoctor_app/features/chat/chat_providers.dart';
+import 'package:godoctor_app/features/patient/appointments/appointments.dart';
+import 'package:godoctor_app/features/patient/family/family_providers.dart';
+import 'package:godoctor_app/features/patient/home/mood_check_in.dart';
+import 'package:godoctor_app/features/patient/home/smart_home_card.dart';
+import 'package:godoctor_app/features/patient/screens/patient_home_screen.dart';
+import 'package:godoctor_app/features/patient/visits/visit_widgets.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../test/support/fakes.dart';
 
 const _out = String.fromEnvironment('OUT');
 const _scale = String.fromEnvironment('SCALE', defaultValue: '1');
+const _only = String.fromEnvironment('ONLY');
+const _inter = String.fromEnvironment('INTER');
 
 /// The app's theme, built once (see main).
 late final ThemeData _theme;
@@ -273,12 +291,44 @@ class _Courses extends MedicationRepository {
   }
 }
 
+/// A tab's screen with the patient app's floating tab bar, as on a phone.
+class _Tabbed extends StatelessWidget {
+  const _Tabbed({required this.index, required this.child});
+
+  final int index;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: child,
+    bottomNavigationBar: FloatingNavBar(
+      currentIndex: index,
+      onTap: (_) {},
+      items: const [
+        FloatingNavItem(LucideIcons.house, 'Home'),
+        FloatingNavItem(LucideIcons.stethoscope, 'Doctors'),
+        FloatingNavItem(LucideIcons.messagesSquare, 'Chats'),
+        FloatingNavItem(LucideIcons.heartPulse, 'Health'),
+        FloatingNavItem(LucideIcons.user, 'Profile'),
+      ],
+    ),
+  );
+}
+
 Widget _app(String initial) {
   final router = GoRouter(
     initialLocation: initial,
     routes: [
       GoRoute(path: '/', builder: (_, _) => const MedicineSearchScreen()),
       GoRoute(path: '/health', builder: (_, _) => const HealthStoryScreen()),
+      GoRoute(
+        path: '/home',
+        builder: (_, _) => const _Tabbed(index: 0, child: PatientHomeScreen()),
+      ),
+      GoRoute(
+        path: '/health-tab',
+        builder: (_, _) => const _Tabbed(index: 3, child: HealthStoryScreen()),
+      ),
       GoRoute(
         path: '/patient/readings',
         builder: (_, state) =>
@@ -303,11 +353,24 @@ Widget _app(String initial) {
           locationLat: -1.2864,
           locationLng: 36.8172,
           locationName: 'Nairobi CBD, Nairobi, Kenya',
-          allergies: 'Penicillin',
+          // Not a penicillin: the fake medicines include Amoxicillin.
+          allergies: 'Sulfa drugs',
           bloodGroup: 'O+',
           heightCm: 165,
         ),
       ),
+      // Home: nothing live, so it shows its everyday look.
+      currentAppUserProvider.overrideWith((ref) async => null),
+      unreadNotificationCountProvider.overrideWithValue(0),
+      myFamilySessionInvitesProvider.overrideWith(
+        (ref) => Stream.value(const <String>[]),
+      ),
+      activeConsultationProvider.overrideWith((ref) => Stream.value(null)),
+      myAppointmentsProvider.overrideWith((ref) async => const []),
+      upcomingAppointmentsProvider.overrideWith((ref) async => const []),
+      myChatsProvider.overrideWith((ref) async => const []),
+      patientVisitsProvider.overrideWith((ref) async => const []),
+      todaysMoodProvider.overrideWith((ref) async => null),
       profileRepositoryProvider.overrideWithValue(_Readings()),
       consultationRepositoryProvider.overrideWithValue(_History()),
       prescriptionRepositoryProvider.overrideWithValue(_RxHistory()),
@@ -370,6 +433,27 @@ Widget _app(String initial) {
 }
 
 Future<void> _loadFonts() async {
+  final icons = FontLoader('packages/lucide_icons_flutter/Lucide')
+    ..addFont(
+      rootBundle.load('packages/lucide_icons_flutter/assets/lucide.ttf'),
+    );
+  await icons.load();
+  if (_inter.isNotEmpty) {
+    // The real Inter: one file a weight, each its own family the way
+    // Google Fonts names them, and all of them as the default family.
+    final all = FontLoader('Roboto');
+    for (final w in [100, 200, 300, 400, 500, 600, 700, 800, 900]) {
+      final bytes = ByteData.sublistView(
+        await File('$_inter/Inter-$w.ttf').readAsBytes(),
+      );
+      all.addFont(Future.value(bytes));
+      await (FontLoader(
+        w == 400 ? 'Inter_regular' : 'Inter_$w',
+      )..addFont(Future.value(bytes))).load();
+    }
+    await all.load();
+    return;
+  }
   // Light, regular, semibold, bold and black, read once.
   final weights = [
     for (final name in [
@@ -398,11 +482,6 @@ Future<void> _loadFonts() async {
     }
     await loader.load();
   }
-  final icons = FontLoader('packages/lucide_icons_flutter/Lucide')
-    ..addFont(
-      rootBundle.load('packages/lucide_icons_flutter/assets/lucide.ttf'),
-    );
-  await icons.load();
 }
 
 void main() {
@@ -461,6 +540,7 @@ void main() {
       Widget app, {
       Future<void> Function()? then,
     }) async {
+      if (_only.isNotEmpty && !_only.split(',').contains(name)) return;
       await tester.pumpWidget(RepaintBoundary(key: frame, child: app));
       await settle();
       if (then != null) {
@@ -470,6 +550,8 @@ void main() {
       await shot(name);
     }
 
+    await render('home', _app('/home'));
+    await render('health_tab', _app('/health-tab'));
     await render('shop_top', _app('/'));
     await render(
       'shop_catalogue',
