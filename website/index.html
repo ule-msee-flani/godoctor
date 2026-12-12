@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>GoDoctor: see a doctor and get your medicine from your phone</title>
 <meta name="description" content="GoDoctor connects you with licensed doctors by video and with registered pharmacies near you, across Kenya. Get it for Android, iPhone and iPad.">
-<meta name="theme-color" content="#1B63F2">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
 <script>
   // Which phone is this? Its option goes first, from the first frame.
   (function () {
@@ -25,7 +26,7 @@
 <meta property="og:image" content="https://ule-msee-flani.github.io/godoctor/img/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="GoDoctor on two phones: the home screen and the Health tab">
+<meta property="og:image:alt" content="GoDoctor: see a doctor and get your medicine, right from your phone">
 <meta name="twitter:card" content="summary_large_image">
 
 <link rel="icon" href="icon.png">
@@ -33,335 +34,344 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="preload" as="image" href="img/screen-home.webp" fetchpriority="high">
+<link rel="preload" as="image" href="img/hero-tall.webp" media="(max-width: 1100px)" fetchpriority="high">
+<link rel="preload" as="image" href="img/hero-wide.webp" media="(min-width: 1101px)" fetchpriority="high">
 
 <style>
   :root{
-    --primary:#1B63F2;
-    --primary-dark:#0D3E8F;
-    --primary-soft:#E8F0FE;
-    --primary-softer:#F5F8FF;
-    --accent:#1B63F2;            /* icons and links on light surfaces */
-    --ink:#0B1730;
-    --ink-soft:#57617A;
-    --ink-faint:#9AA8C3;
-    --border:#E3E9F5;
-    --surface:#FFFFFF;
-    --bg:#FFFFFF;
-    --bg-alt:#F5F8FF;
-    --header-bg:rgba(255,255,255,.86);
-    --footer-bg:#0B1730;
-    --radius:18px;
+    color-scheme:dark;
+    --bg:#000;
+    --bg-soft:#0A0A0B;
+    --card:#0F0F11;
+    --line:rgba(255,255,255,.1);
+    --line-strong:rgba(255,255,255,.18);
+    --text:#fff;
+    --text-2:rgba(255,255,255,.74);
+    --text-3:rgba(255,255,255,.54);
+    --blue:#2F6BFF;              /* the brand blue, for small accents */
+    --blue-text:#8FB2FF;         /* the same, light enough for text on black */
     --radius-lg:28px;
-    --shadow:0 1px 2px rgba(11,23,48,.04), 0 12px 32px rgba(11,23,48,.08);
-    --shadow-lg:0 2px 6px rgba(11,23,48,.04), 0 28px 60px -18px rgba(11,23,48,.22);
-    --hero:radial-gradient(900px 560px at 85% 12%, rgba(96,156,255,.55), transparent 62%),
-           linear-gradient(135deg, #082E7C 0%, #1350CE 52%, #1B63F2 100%);
-    /* The app's "+" pattern, as on its blue banners. */
-    --plus:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cpath d='M16 12v8M12 16h8' stroke='%23fff' stroke-opacity='.17' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
-  }
-  @media (prefers-color-scheme: dark){
-    :root{
-      --ink:#EEF3FF; --ink-soft:#A8B4CE; --ink-faint:#6C7896;
-      --border:#1E2B47; --surface:#101B31; --bg:#0A1222; --bg-alt:#0D172B;
-      --primary-soft:#15284D; --primary-softer:#0F1E38; --accent:#8DB4FF;
-      --header-bg:rgba(10,18,34,.84); --footer-bg:#060C19;
-      --shadow:0 1px 2px rgba(0,0,0,.3), 0 12px 32px rgba(0,0,0,.4);
-      --shadow-lg:0 2px 6px rgba(0,0,0,.3), 0 28px 60px -18px rgba(0,0,0,.6);
-      --hero:radial-gradient(900px 560px at 85% 12%, rgba(70,130,245,.45), transparent 62%),
-             linear-gradient(135deg, #061F57 0%, #0E3FA8 52%, #1756DA 100%);
-    }
   }
 
   *,*::before,*::after{box-sizing:border-box}
-  html{-webkit-text-size-adjust:100%; scroll-behavior:smooth; scroll-padding-top:84px}
+  html{-webkit-text-size-adjust:100%; scroll-behavior:smooth; scroll-padding-top:84px; background:var(--bg)}
   body{
-    margin:0; background:var(--bg); color:var(--ink);
+    margin:0; background:var(--bg); color:var(--text);
     font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
-    font-size:16px; line-height:1.6; -webkit-font-smoothing:antialiased;
+    font-size:16px; line-height:1.6; -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale;
   }
   img{display:block; max-width:100%}
   h1,h2,h3{margin:0; text-wrap:balance}
   p{margin:0}
-  .container{width:100%; max-width:1180px; margin:0 auto; padding:0 24px}
+  ::selection{background:rgba(47,107,255,.5); color:#fff}
+  :focus-visible{outline:3px solid var(--blue-text); outline-offset:3px}
+  .container{width:100%; max-width:1200px; margin:0 auto; padding:0 28px}
   @media (max-width:600px){ .container{padding:0 20px} }
 
   .i{width:24px; height:24px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round}
 
-  .skip{position:absolute; left:12px; top:-60px; z-index:100; padding:10px 16px; border-radius:10px; background:var(--surface); color:var(--ink); font-weight:600; text-decoration:none; box-shadow:var(--shadow)}
+  .skip{position:absolute; left:12px; top:-60px; z-index:100; padding:10px 16px; border-radius:10px; background:#fff; color:#000; font-weight:600; text-decoration:none}
   .skip:focus{top:12px}
 
-  /* Buttons */
+  /* Buttons: white on black, or an outline */
   .btn{
     display:inline-flex; align-items:center; justify-content:center; gap:10px;
-    padding:15px 24px; border:0; border-radius:14px;
+    padding:15px 26px; border:0; border-radius:999px;
     font-family:inherit; font-size:1rem; font-weight:600; line-height:1.2;
     text-decoration:none; cursor:pointer; white-space:nowrap;
     transition:background-color .15s ease, box-shadow .15s ease, color .15s ease, transform .1s ease;
   }
   .btn:active{transform:translateY(1px)}
-  .btn:focus-visible{outline:3px solid #8DB4FF; outline-offset:3px}
   .btn .i{width:20px; height:20px}
-  .btn-primary{background:var(--primary); color:#fff; box-shadow:0 6px 18px -6px rgba(27,99,242,.55)}
-  .btn-primary:hover{background:var(--primary-dark)}
-  .btn-white{background:#fff; color:#0B3A93; box-shadow:0 12px 28px -10px rgba(2,12,40,.55)}
-  .btn-white:hover{background:#EAF1FF}
-  .btn-glass{background:rgba(255,255,255,.1); color:#fff; box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.42)}
-  .btn-glass:hover{background:rgba(255,255,255,.18)}
-  .btn-sm{padding:10px 18px; border-radius:12px; font-size:.9375rem}
+  .btn-light{background:#fff; color:#000}
+  .btn-light:hover{background:#E4E4E7}
+  .btn-ghost{background:rgba(255,255,255,.06); color:#fff; box-shadow:inset 0 0 0 1px rgba(255,255,255,.34)}
+  .btn-ghost:hover{background:rgba(255,255,255,.14)}
+  .btn-sm{padding:10px 18px; font-size:.9375rem}
   .btn[aria-disabled="true"]{pointer-events:none; cursor:default}
 
-  /* Header */
-  .site-header{
-    position:sticky; top:0; z-index:50; background:var(--header-bg);
-    -webkit-backdrop-filter:saturate(180%) blur(14px); backdrop-filter:saturate(180%) blur(14px);
-    border-bottom:1px solid transparent; transition:border-color .2s ease, box-shadow .2s ease;
+  .eyebrow{
+    display:inline-flex; align-items:center; gap:10px;
+    font-size:.8125rem; font-weight:600; letter-spacing:.1em; text-transform:uppercase; color:rgba(255,255,255,.7);
   }
-  .site-header.scrolled{border-bottom-color:var(--border); box-shadow:0 6px 24px rgba(11,23,48,.06)}
-  .header-row{display:flex; align-items:center; gap:36px; height:68px}
-  .brand{display:inline-flex; align-items:center; gap:10px; color:var(--ink); text-decoration:none; font-weight:800; font-size:1.25rem; letter-spacing:-.02em}
-  .brand img{width:36px; height:36px; border-radius:10px}
-  .nav{display:flex; gap:30px; margin-left:auto}
-  .nav a{color:var(--ink-soft); text-decoration:none; font-weight:500; font-size:.9375rem; transition:color .15s ease}
-  .nav a:hover{color:var(--ink)}
+  .eyebrow::before{content:""; width:7px; height:7px; border-radius:50%; flex:none; background:var(--blue); box-shadow:0 0 0 4px rgba(47,107,255,.24)}
+
+  /* Header: clear over the photo, black once the page scrolls */
+  .site-header{
+    position:fixed; top:0; left:0; right:0; z-index:50;
+    border-bottom:1px solid transparent; transition:background-color .25s ease, border-color .25s ease;
+  }
+  .site-header.scrolled{
+    background:rgba(0,0,0,.8); border-bottom-color:var(--line);
+    -webkit-backdrop-filter:saturate(160%) blur(16px); backdrop-filter:saturate(160%) blur(16px);
+  }
+  .header-row{display:flex; align-items:center; gap:36px; height:72px}
+  .brand{display:inline-flex; align-items:center; gap:10px; color:#fff; text-decoration:none; font-weight:700; font-size:1.25rem; letter-spacing:-.02em}
+  .brand img{width:34px; height:34px; border-radius:10px; box-shadow:0 0 0 1px rgba(255,255,255,.18)}
+  .nav{display:flex; gap:32px; margin-left:auto}
+  .nav a{color:rgba(255,255,255,.74); text-decoration:none; font-weight:500; font-size:.9375rem; transition:color .15s ease}
+  .nav a:hover{color:#fff}
   @media (max-width:900px){ .nav{display:none} .header-cta{margin-left:auto} }
 
-  /* Hero */
-  .hero{position:relative; overflow:hidden; color:#fff; background:var(--hero); padding:72px 0 148px}
-  .hero::before{
-    content:""; position:absolute; inset:0; pointer-events:none;
-    background-image:var(--plus); background-size:32px 32px;
-    -webkit-mask-image:radial-gradient(75% 85% at 72% 32%, #000 25%, transparent 78%);
-            mask-image:radial-gradient(75% 85% at 72% 32%, #000 25%, transparent 78%);
+  /* Hero: a photo behind the words */
+  .hero{
+    position:relative; isolation:isolate; overflow:hidden; background:#000;
+    display:flex; flex-direction:column; padding-top:72px;
+    min-height:min(100vh, 940px); min-height:min(100svh, 940px);
   }
-  .hero-grid{position:relative; display:grid; grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr); gap:56px; align-items:center}
-  .pill{
-    display:inline-flex; align-items:center; gap:8px; padding:7px 14px 7px 10px; border-radius:99px;
-    background:rgba(255,255,255,.12); box-shadow:inset 0 0 0 1px rgba(255,255,255,.24);
-    font-size:.875rem; font-weight:500; color:#EAF1FF;
+  .hero-media{position:absolute; inset:0; z-index:-1}
+  .hero-media picture, .hero-media img{display:block; width:100%; height:100%}
+  .hero-media img{object-fit:cover; object-position:70% 22%}
+  .hero-media::after{
+    content:""; position:absolute; inset:0;
+    background:
+      linear-gradient(90deg, #000 0%, rgba(0,0,0,.92) 26%, rgba(0,0,0,.56) 50%, rgba(0,0,0,.08) 74%, rgba(0,0,0,.22) 100%),
+      linear-gradient(180deg, rgba(0,0,0,.6) 0%, rgba(0,0,0,0) 20%, rgba(0,0,0,0) 58%, #000 100%);
   }
-  .pill .i{width:18px; height:18px; color:#A9C8FF}
-  .hero h1{font-size:clamp(2.25rem, 3.6vw + 1rem, 3.75rem); line-height:1.06; letter-spacing:-.035em; font-weight:800; margin:22px 0 20px}
-  .hero .lead{font-size:clamp(1.0625rem, .5vw + .95rem, 1.25rem); line-height:1.6; color:#E3ECFF; max-width:34em; margin-bottom:34px}
+  .hero-inner{flex:1; display:flex; align-items:center; padding-top:48px; padding-bottom:48px}
+  .hero-copy{max-width:620px}
+  .hero h1{font-size:clamp(2.5rem, 3.4vw + 1.2rem, 4.375rem); line-height:1.02; letter-spacing:-.04em; font-weight:800; margin:22px 0}
+  .hero .lead{font-size:clamp(1.0625rem, .4vw + .95rem, 1.25rem); line-height:1.6; color:rgba(255,255,255,.8); max-width:31em; margin-bottom:34px}
   .hero-actions{display:flex; flex-wrap:wrap; gap:12px}
-  .hero-actions .btn{padding:17px 26px; font-size:1.0625rem}
-  .hero-note{display:flex; flex-wrap:wrap; gap:8px 20px; margin-top:22px; font-size:.875rem; color:#C9D9FF}
+  .hero-actions .btn{padding:17px 28px; font-size:1.0625rem}
+  .hero-actions .btn-ghost{-webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px)}
+  .hero-note{display:flex; flex-wrap:wrap; gap:8px 22px; margin-top:24px; font-size:.875rem; color:rgba(255,255,255,.64)}
   .hero-note span{display:inline-flex; align-items:center; gap:7px}
-  .hero-note .i{width:17px; height:17px; color:#9CC0FF}
+  .hero-note .i{width:16px; height:16px; color:#fff}
   .hero-note [hidden]{display:none}
+
+  .trust{list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); border-top:1px solid rgba(255,255,255,.16)}
+  .trust li{display:flex; gap:14px; align-items:flex-start; padding:26px 28px 40px 0}
+  .trust li + li{padding-left:28px; border-left:1px solid rgba(255,255,255,.16)}
+  .trust .i{width:22px; height:22px; margin-top:2px; color:#fff}
+  .trust strong{display:block; font-size:1rem; font-weight:600; margin-bottom:3px}
+  .trust p{font-size:.9375rem; line-height:1.5; color:rgba(255,255,255,.6)}
+
+  /* Narrower screens: the doctor above, the words over the bottom of the photo. */
+  @media (max-width:1100px){
+    .hero{min-height:0}
+    .hero-media{bottom:auto; height:min(88vh, 900px); height:min(88svh, 900px)}
+    .hero-media img{object-position:50% 0%}
+    .hero-media::after{
+      background:linear-gradient(180deg, rgba(0,0,0,.55) 0%, rgba(0,0,0,0) 16%, rgba(0,0,0,0) 34%, rgba(0,0,0,.78) 56%, #000 80%);
+    }
+    .hero-inner{align-items:flex-end; padding-top:min(40vh, 420px); padding-top:min(40svh, 420px); padding-bottom:44px}
+  }
+  @media (max-width:860px){
+    .trust{grid-template-columns:1fr}
+    .trust li{padding:20px 0}
+    .trust li + li{padding-left:0; border-left:0; border-top:1px solid rgba(255,255,255,.12)}
+    .trust li:last-child{padding-bottom:8px}
+  }
+  /* Phones: the download buttons come straight after the headline, so they
+     show without scrolling; the description follows them. */
+  @media (max-width:700px){
+    .hero-media::after{
+      background:linear-gradient(180deg, rgba(0,0,0,.55) 0%, rgba(0,0,0,0) 14%, rgba(0,0,0,0) 28%, rgba(0,0,0,.8) 46%, #000 66%);
+    }
+    .hero-inner{padding-top:min(34vh, 340px); padding-top:min(34svh, 340px)}
+    .hero-copy{display:flex; flex-direction:column; align-items:flex-start}
+    .hero .eyebrow{font-size:.75rem; letter-spacing:.08em}
+    .hero h1{margin:18px 0 26px}
+    .hero-actions{order:2; align-self:stretch}
+    .hero-note{order:3; margin-top:16px}
+    .hero .lead{order:4; margin:22px 0 0}
+  }
+  @media (max-width:520px){ .hero-actions .btn{width:100%} }
+  @media (max-width:360px){ .hero h1{font-size:2.125rem} }
+
+  /* Tablets on their side: the doctor on the right, the words beside her. */
+  @media (max-width:1100px) and (min-aspect-ratio:5/4){
+    .hero{min-height:min(100vh, 860px); min-height:min(100svh, 860px)}
+    .hero-media{left:38%; height:auto; bottom:0}
+    .hero-media img{object-position:50% 12%}
+    .hero-media::after{
+      background:
+        linear-gradient(90deg, #000 0%, rgba(0,0,0,.62) 20%, rgba(0,0,0,0) 48%),
+        linear-gradient(180deg, rgba(0,0,0,.5) 0%, rgba(0,0,0,0) 18%, rgba(0,0,0,0) 66%, #000 100%);
+    }
+    .hero-inner{align-items:center; padding-top:40px; padding-bottom:40px}
+    .hero-copy{max-width:min(560px, 58%)}
+  }
+
+  /* Sections */
+  .section{padding:128px 0}
+  .section-soft{background:var(--bg-soft); border-top:1px solid var(--line); border-bottom:1px solid var(--line)}
+  .section-head{max-width:760px; margin-bottom:64px}
+  .section-head.center{margin-left:auto; margin-right:auto; text-align:center}
+  .section-head h2{font-size:clamp(2rem, 2.4vw + 1.15rem, 3.25rem); line-height:1.06; letter-spacing:-.035em; font-weight:800; margin-top:18px}
+  .section-head p{font-size:1.125rem; color:var(--text-2); margin-top:16px; max-width:36em}
+  .section-head.center p{margin-left:auto; margin-right:auto}
+  @media (max-width:700px){ .section{padding:88px 0} .section-head{margin-bottom:44px} }
+
+  /* What you can do */
+  .features{display:grid; gap:136px}
+  .feature{display:grid; grid-template-columns:minmax(0,1.12fr) minmax(0,1fr); gap:88px; align-items:center}
+  .feature:nth-child(even) .feature-media{order:2}
+  .feature-media{position:relative}
+  .photo{position:relative; aspect-ratio:4/3; border-radius:var(--radius-lg); overflow:hidden; background:#111}
+  .photo img{width:100%; height:100%; object-fit:cover}
+  .photo::after{content:""; position:absolute; inset:0; border-radius:inherit; box-shadow:inset 0 0 0 1px rgba(255,255,255,.08); pointer-events:none}
+  .icon-tile{width:52px; height:52px; border-radius:16px; display:grid; place-items:center; flex:none; background:rgba(255,255,255,.06); box-shadow:inset 0 0 0 1px rgba(255,255,255,.12); color:#fff}
+  .feature h3{font-size:clamp(1.625rem, 1.2vw + 1.15rem, 2.25rem); line-height:1.12; letter-spacing:-.03em; font-weight:700; margin:24px 0 14px}
+  .feature-copy > p{font-size:1.0625rem; color:var(--text-2); margin-bottom:28px}
+  .ticks{list-style:none; margin:0; padding:0; display:grid; gap:14px}
+  .ticks li{display:flex; gap:12px; align-items:flex-start; color:rgba(255,255,255,.88)}
+  .tick{width:22px; height:22px; margin-top:2px; border-radius:50%; display:grid; place-items:center; flex:none; background:#fff; color:#000}
+  .tick .i{width:13px; height:13px; stroke-width:3.2}
 
   /* Phones: a frame around a real screenshot. --w is its width as a
      percentage of the box it sits in, which is a size container. */
   .art{position:relative; container-type:inline-size}
   .phone{
     position:absolute; width:calc(var(--w) * 1%); padding:calc(var(--w) * .034%);
-    background:#0A1530; border-radius:40px; border-radius:calc(var(--w) * .155cqw);
-    box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.14), 0 50px 80px -30px rgba(2,10,35,.6), 0 22px 40px -22px rgba(2,10,35,.5);
+    background:#050505; border-radius:40px; border-radius:calc(var(--w) * .155cqw);
+    box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.2), 0 40px 80px -20px rgba(0,0,0,.9);
   }
   .phone img{width:100%; height:auto; border-radius:32px; border-radius:calc(var(--w) * .124cqw)}
   .phone::after{
     content:""; position:absolute; left:50%; top:3.1%; width:4.4%; aspect-ratio:1; transform:translateX(-50%);
-    border-radius:50%; background:#0A1530; box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.08);
+    border-radius:50%; background:#050505;
   }
-
-  .hero-art{width:100%; max-width:500px; aspect-ratio:500/600; margin-left:auto}
-  .hero-art .front{--w:56; left:3%; top:0; z-index:2}
-  .hero-art .back{--w:49; right:0; top:9%; z-index:1; transform:rotate(3deg)}
-  .chip{
-    position:absolute; z-index:3; display:flex; align-items:center; gap:10px;
-    padding:10px 16px 10px 10px; border-radius:16px; background:rgba(255,255,255,.97); color:#0B1730;
-    box-shadow:0 18px 40px -14px rgba(2,10,35,.5); font-size:.875rem; line-height:1.3;
-    animation:float 6s ease-in-out infinite alternate;
-  }
-  .chip b{display:block; font-weight:700}
-  .chip small{display:block; color:#57617A; font-size:.8125rem}
-  .chip .badge-icon{width:36px; height:36px; border-radius:11px; background:#E8F0FE; color:#1B63F2; display:grid; place-items:center; flex:none}
-  .chip .i{width:19px; height:19px}
-  .chip-a{right:-5%; top:2%}
-  .chip-b{left:-8%; bottom:7%; animation-delay:-3s}
-  @keyframes float{to{transform:translateY(-8px)}}
-
-  @media (max-width:960px){
-    .hero{padding:48px 0 128px}
-    .hero-grid{grid-template-columns:1fr; gap:44px}
-    .hero-art{margin:0 auto; max-width:440px}
-    .chip-a{right:-1%} .chip-b{left:-1%}
-  }
-  @media (max-width:520px){
-    .hero-actions .btn{width:100%}
-    .chip{display:none}
-  }
-
-  /* Trust strip, over the bottom of the hero */
-  .trust{position:relative; z-index:3; margin-top:-76px}
-  .trust-card{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-lg); box-shadow:var(--shadow-lg)}
-  .trust-item{display:flex; gap:16px; align-items:flex-start; padding:26px 28px}
-  .trust-item + .trust-item{border-left:1px solid var(--border)}
-  .trust-item h3{font-size:1.0625rem; font-weight:700; letter-spacing:-.01em; margin-bottom:3px}
-  .trust-item p{font-size:.9375rem; color:var(--ink-soft); line-height:1.5}
-  .icon-tile{width:48px; height:48px; border-radius:14px; display:grid; place-items:center; flex:none; background:var(--primary-soft); color:var(--accent)}
-  @media (max-width:860px){
-    .trust-card{grid-template-columns:1fr}
-    .trust-item{padding:20px 22px}
-    .trust-item + .trust-item{border-left:0; border-top:1px solid var(--border)}
-  }
-
-  /* Sections */
-  .section{padding:112px 0}
-  .section-alt{background:var(--bg-alt)}
-  .section-head{max-width:680px; margin:0 auto 64px; text-align:center}
-  .kicker{display:inline-block; margin-bottom:12px; font-size:.8125rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--accent)}
-  .section-head h2{font-size:clamp(1.875rem, 2.2vw + 1.1rem, 2.75rem); line-height:1.12; letter-spacing:-.03em; font-weight:800; margin-bottom:14px}
-  .section-head p{font-size:1.125rem; color:var(--ink-soft)}
-  @media (max-width:700px){ .section{padding:76px 0} .section-head{margin-bottom:44px} }
-  .trust + .section{padding-top:104px}
-
-  /* What you can do */
-  .features{display:grid; gap:120px}
-  .feature{display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:80px; align-items:center}
-  .feature:nth-child(even) .feature-media{order:2}
-  .feature-media{position:relative}
-  .photo{position:relative; aspect-ratio:16/10; border-radius:var(--radius-lg); overflow:hidden; background:var(--primary-soft); box-shadow:var(--shadow-lg)}
-  .photo img{width:100%; height:100%; object-fit:cover}
-  .photo::after{content:""; position:absolute; inset:0; border-radius:inherit; box-shadow:inset 0 0 0 1px rgba(11,23,48,.07); pointer-events:none}
-  .feature h3{font-size:clamp(1.5rem, 1.2vw + 1.05rem, 2rem); line-height:1.18; letter-spacing:-.025em; font-weight:800; margin:20px 0 12px}
-  .feature-copy > p{font-size:1.0625rem; color:var(--ink-soft); margin-bottom:24px}
-  .feature .icon-tile{width:52px; height:52px; border-radius:16px}
-  .ticks{list-style:none; margin:0; padding:0; display:grid; gap:12px}
-  .ticks li{display:flex; gap:12px; align-items:flex-start}
-  .tick{width:24px; height:24px; margin-top:1px; border-radius:50%; display:grid; place-items:center; flex:none; background:var(--primary); color:#fff}
-  .tick .i{width:14px; height:14px; stroke-width:3}
-
-  /* The pharmacy photo with the app's medicine screen beside it. */
-  .with-phone{container-type:inline-size; padding-bottom:7%}
-  .with-phone .phone{--w:27; left:-5%; bottom:0; z-index:2}
-  /* The Health tab, rising out of a blue panel. */
-  .panel{position:relative; aspect-ratio:16/10; border-radius:var(--radius-lg); overflow:hidden; background:var(--hero); box-shadow:var(--shadow-lg)}
-  .panel::before{content:""; position:absolute; inset:0; background-image:var(--plus); background-size:32px 32px}
-  .panel .phone{--w:42; left:50%; top:9%; transform:translateX(-50%)}
+  /* A photo with the app's screen rising over its corner. */
+  .with-phone{padding-bottom:9%}
+  .with-phone .phone{--w:27; right:6%; bottom:0; z-index:2}
 
   @media (max-width:900px){
-    .features{gap:80px}
+    .features{gap:88px}
     .feature{grid-template-columns:1fr; gap:32px}
     .feature:nth-child(even) .feature-media{order:0}
-    .with-phone .phone{left:4%}
+    .with-phone .phone{--w:30; right:5%}
   }
 
   /* How it works */
-  .steps{list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:24px; counter-reset:step}
-  .step{position:relative; padding:32px 28px 30px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-lg); box-shadow:var(--shadow)}
-  .step-top{display:flex; align-items:center; justify-content:space-between; margin-bottom:22px}
-  .step-num{font-size:.8125rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--ink-faint)}
-  .step h3{font-size:1.25rem; font-weight:700; letter-spacing:-.015em; margin-bottom:8px}
-  .step p{color:var(--ink-soft)}
-  @media (max-width:860px){ .steps{grid-template-columns:1fr} }
-
-  /* Download */
-  .download{position:relative; overflow:hidden; background:var(--hero); color:#fff}
-  .download::before{
-    content:""; position:absolute; inset:0; pointer-events:none;
-    background-image:var(--plus); background-size:32px 32px;
-    -webkit-mask-image:linear-gradient(to bottom, #000, transparent 70%);
-            mask-image:linear-gradient(to bottom, #000, transparent 70%);
+  .how-grid{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,.78fr); gap:88px; align-items:center}
+  .how-grid .section-head{margin-bottom:40px}
+  .steps{list-style:none; margin:0; padding:0}
+  .steps li{display:grid; grid-template-columns:56px 1fr; gap:16px; padding:28px 0; border-top:1px solid var(--line)}
+  .steps li:last-child{border-bottom:1px solid var(--line)}
+  .step-num{font-size:.875rem; font-weight:700; letter-spacing:.08em; color:var(--blue-text); padding-top:5px; font-variant-numeric:tabular-nums}
+  .steps h3{font-size:1.375rem; font-weight:700; letter-spacing:-.02em; margin-bottom:6px}
+  .steps p{color:var(--text-2)}
+  .how-art{
+    width:100%; max-width:460px; aspect-ratio:4/5; margin-left:auto; overflow:hidden; border-radius:var(--radius-lg);
+    background:radial-gradient(70% 55% at 50% 38%, rgba(47,107,255,.4), rgba(47,107,255,0) 72%), #0D0D10;
+    box-shadow:inset 0 0 0 1px var(--line);
   }
-  .download .container{position:relative}
-  .download .kicker{color:#A9C8FF}
-  .download .section-head p{color:#D5E2FF}
+  .how-art .phone{--w:58; left:50%; top:11%; transform:translateX(-50%)}
+  @media (max-width:900px){
+    .how-grid{grid-template-columns:1fr; gap:48px}
+    .how-art{margin:0 auto; max-width:400px}
+  }
+
+  /* Download, over Nairobi at dusk */
+  .download{position:relative; isolation:isolate; overflow:hidden}
+  .band-bg{position:absolute; inset:0; z-index:-2; width:100%; height:100%; object-fit:cover; object-position:50% 55%}
+  .download::before{content:""; position:absolute; inset:0; z-index:-1; background:linear-gradient(180deg, #000 0%, rgba(0,0,0,.5) 24%, rgba(0,0,0,.58) 64%, #000 100%)}
+  .download .section-head p{color:rgba(255,255,255,.8)}
   .dl-grid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; align-items:start; max-width:1000px; margin:0 auto}
   .card{
-    color:var(--ink); background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-lg);
-    box-shadow:0 30px 60px -24px rgba(2,10,35,.5); padding:28px;
+    position:relative; padding:28px; border-radius:var(--radius-lg);
+    background:rgba(12,12,14,.8); border:1px solid rgba(255,255,255,.12);
+    -webkit-backdrop-filter:blur(16px) saturate(140%); backdrop-filter:blur(16px) saturate(140%);
   }
   /* This phone's option first: <html> has class ios or android. */
-  .ios #ios, .android #android{order:-1; box-shadow:0 0 0 4px rgba(255,255,255,.25), 0 30px 60px -24px rgba(2,10,35,.5)}
-  .ios #dl, .android #open-ios{background:var(--primary-soft); color:var(--accent); box-shadow:none}
-  .ios #dl:hover, .android #open-ios:hover{background:var(--border)}
-  .ios .hero-ios{order:-1; background:#fff; color:#0B3A93; box-shadow:0 12px 28px -10px rgba(2,12,40,.55)}
-  .ios .hero-ios:hover{background:#EAF1FF}
-  .ios .hero-android{background:rgba(255,255,255,.1); color:#fff; box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.42)}
-  .ios .hero-android:hover{background:rgba(255,255,255,.18)}
-  @media (max-width:860px){ .dl-grid{grid-template-columns:1fr} }
+  .ios #ios, .android #android{order:-1; border-color:rgba(255,255,255,.44)}
+  .ios #dl, .android #open-ios{background:rgba(255,255,255,.04); color:#fff; box-shadow:inset 0 0 0 1px rgba(255,255,255,.32)}
+  .ios #dl:hover, .android #open-ios:hover{background:rgba(255,255,255,.12)}
+  .ios .hero-ios{order:-1; background:#fff; color:#000; box-shadow:none}
+  .ios .hero-ios:hover{background:#E4E4E7}
+  .ios .hero-android{background:rgba(255,255,255,.06); color:#fff; box-shadow:inset 0 0 0 1px rgba(255,255,255,.34)}
+  .ios .hero-android:hover{background:rgba(255,255,255,.14)}
+  @media (max-width:860px){ .dl-grid{grid-template-columns:minmax(0,1fr)} }
+  @media (max-width:400px){ .card{padding:24px 20px} .card .btn{white-space:normal; padding:16px 18px} .badge{left:20px} }
 
   .platform{display:flex; align-items:center; gap:14px; margin-bottom:22px}
   .platform h3{font-size:1.25rem; font-weight:700; letter-spacing:-.015em}
-  .platform p{font-size:.875rem; color:var(--ink-soft)}
-  .card{position:relative}
+  .platform p{font-size:.875rem; color:var(--text-3)}
   .badge{
     display:none; position:absolute; top:0; left:28px; transform:translateY(-50%);
-    padding:5px 12px; border-radius:20px; background:var(--primary); color:#fff;
-    font-size:.75rem; font-weight:700; letter-spacing:.01em; box-shadow:0 0 0 3px var(--surface);
+    padding:5px 12px; border-radius:20px; background:#fff; color:#000;
+    font-size:.75rem; font-weight:700; letter-spacing:.01em;
   }
   .ios #ios-badge, .android #android-badge{display:block}
   .card .btn{width:100%; padding:17px 24px; font-size:1.0625rem}
 
-  .meta{display:flex; justify-content:center; flex-wrap:wrap; gap:6px 14px; margin-top:14px; font-size:.875rem; color:var(--ink-soft)}
+  .meta{display:flex; justify-content:center; flex-wrap:wrap; gap:6px 14px; margin-top:14px; font-size:.875rem; color:var(--text-2)}
   .meta:empty{display:none}
   .meta span{display:inline-flex; align-items:center; white-space:nowrap}
-  .dot{width:4px; height:4px; border-radius:50%; background:var(--ink-faint); flex:none; align-self:center}
+  .dot{width:4px; height:4px; border-radius:50%; background:rgba(255,255,255,.4); flex:none; align-self:center}
 
-  .note{margin-top:14px; padding:12px 14px; border-radius:12px; background:var(--primary-softer); border:1px solid var(--border); font-size:.875rem; color:var(--ink-soft)}
-  .note strong{color:var(--ink); font-weight:600}
-  .note a, .older a{color:var(--accent); font-weight:600}
+  .note{margin-top:14px; padding:12px 14px; border-radius:12px; background:rgba(255,255,255,.04); border:1px solid var(--line); font-size:.875rem; color:var(--text-2)}
+  .note strong{color:#fff; font-weight:600}
+  .note a, .older a{color:#fff; font-weight:600; text-underline-offset:3px}
   .note[hidden], .older[hidden]{display:none}
-  .older{margin-top:12px; font-size:.875rem; color:var(--ink-soft); text-align:center}
+  .older{margin-top:12px; font-size:.875rem; color:var(--text-2); text-align:center}
 
-  details{margin-top:18px; border-top:1px solid var(--border); padding-top:16px}
+  details{margin-top:18px; border-top:1px solid var(--line); padding-top:16px}
   summary{cursor:pointer; list-style:none; display:flex; align-items:center; justify-content:space-between; font-weight:600; font-size:.9375rem}
   summary::-webkit-details-marker{display:none}
-  summary::after{content:"+"; font-size:1.25rem; line-height:1; color:var(--ink-faint)}
+  summary::after{content:"+"; font-size:1.25rem; line-height:1; color:var(--text-3)}
   details[open] summary::after{content:"–"}
-  details h4{margin:18px 0 12px; font-size:.8125rem; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-faint)}
+  details h4{margin:18px 0 12px; font-size:.8125rem; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--text-3)}
   ol.howto{margin:14px 0 0; padding:0; list-style:none; counter-reset:n}
-  ol.howto li{counter-increment:n; position:relative; padding:0 0 16px 40px; font-size:.9375rem; color:var(--ink-soft)}
+  ol.howto li{counter-increment:n; position:relative; padding:0 0 16px 40px; font-size:.9375rem; color:var(--text-2)}
   ol.howto li:last-child{padding-bottom:0}
   ol.howto li::before{
     content:counter(n); position:absolute; left:0; top:-1px; width:26px; height:26px; border-radius:50%;
     display:flex; align-items:center; justify-content:center;
-    background:var(--primary-soft); color:var(--accent); font-size:.8125rem; font-weight:600;
+    background:rgba(255,255,255,.1); color:#fff; font-size:.8125rem; font-weight:600;
   }
-  ol.howto li b{color:var(--ink); font-weight:600}
+  ol.howto li b{color:#fff; font-weight:600}
   .key{
     display:inline-flex; align-items:center; justify-content:center; vertical-align:-3px;
     min-width:22px; height:22px; padding:0 5px; border-radius:6px;
-    border:1px solid var(--border); background:var(--primary-softer); color:var(--accent); font-size:.75rem; font-weight:700;
+    border:1px solid var(--line-strong); background:rgba(255,255,255,.06); color:#fff; font-size:.75rem; font-weight:700;
   }
 
-  .news{max-width:1000px; margin:24px auto 0; padding:22px 26px; border-radius:var(--radius-lg); background:rgba(255,255,255,.1); box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
+  .news{
+    max-width:1000px; margin:24px auto 0; padding:22px 26px; border-radius:var(--radius-lg);
+    background:rgba(12,12,14,.8); border:1px solid rgba(255,255,255,.12);
+    -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px);
+  }
   .news[hidden]{display:none}
   .news h3{display:flex; align-items:center; gap:10px; font-size:1.0625rem; font-weight:700; margin-bottom:10px}
-  .news h3 .i{color:#A9C8FF}
-  .news ul{margin:0; padding-left:20px; color:#E3ECFF; display:grid; gap:6px}
+  .news h3 .i{color:var(--blue-text)}
+  .news ul{margin:0; padding-left:20px; color:var(--text-2); display:grid; gap:6px}
   .news a{display:inline-block; margin-top:12px; color:#fff; font-weight:600; font-size:.9375rem}
 
   .spin{animation:spin 1s linear infinite; transform-origin:center}
   @keyframes spin{to{transform:rotate(360deg)}}
 
   /* For doctors and pharmacies */
-  .partner-grid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; max-width:1000px; margin:0 auto}
-  .partner{display:flex; flex-direction:column; align-items:flex-start; padding:32px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-lg); box-shadow:var(--shadow)}
-  .partner h3{font-size:1.375rem; font-weight:800; letter-spacing:-.02em; margin:20px 0 10px}
-  .partner > p:not(.check-note){color:var(--ink-soft); margin-bottom:20px}
-  .check-note{margin-top:auto; align-self:stretch; display:flex; gap:12px; align-items:flex-start; padding:14px 16px; border-radius:14px; background:var(--primary-softer); border:1px solid var(--border); font-size:.9375rem; color:var(--ink-soft)}
-  .check-note .i{width:20px; height:20px; margin-top:2px; color:var(--accent)}
-  .check-note b{color:var(--ink); font-weight:600}
-  .partner-cta{text-align:center; margin-top:40px}
-  @media (max-width:860px){ .partner-grid{grid-template-columns:1fr} .partner{padding:26px} }
+  .partner-grid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px}
+  .partner{display:flex; flex-direction:column; overflow:hidden; background:var(--card); border:1px solid var(--line); border-radius:var(--radius-lg)}
+  .partner-photo{aspect-ratio:16/9; overflow:hidden; background:#151515}
+  .partner-photo img{width:100%; height:100%; object-fit:cover; object-position:50% 30%}
+  .partner-body{display:flex; flex-direction:column; align-items:flex-start; flex:1; padding:28px 30px 30px}
+  .partner h3{font-size:1.5rem; font-weight:700; letter-spacing:-.025em; margin-bottom:10px}
+  .partner-body > p:not(.check-note){color:var(--text-2); margin-bottom:22px}
+  .check-note{margin-top:auto; align-self:stretch; display:flex; gap:12px; align-items:flex-start; padding:14px 16px; border-radius:14px; background:rgba(255,255,255,.04); border:1px solid var(--line); font-size:.9375rem; color:var(--text-2)}
+  .check-note .i{width:20px; height:20px; margin-top:2px; color:var(--blue-text)}
+  .check-note b{color:#fff; font-weight:600}
+  .partner-cta{text-align:center; margin-top:44px}
+  @media (max-width:860px){ .partner-grid{grid-template-columns:minmax(0,1fr)} .partner-body{padding:24px} }
 
   /* Footer */
-  .site-footer{background:var(--footer-bg); color:#A8B4CE; padding:72px 0 28px; font-size:.9375rem}
+  .site-footer{border-top:1px solid var(--line); color:var(--text-3); padding:72px 0 32px; font-size:.9375rem}
   .footer-grid{display:grid; grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,1fr)); gap:40px}
-  .site-footer .brand{color:#fff}
-  .site-footer .brand img{box-shadow:0 0 0 1px rgba(255,255,255,.22)}
-  .footer-about p{margin-top:14px; max-width:30em}
-  .sos{display:inline-flex; align-items:center; gap:10px; margin-top:20px; padding:10px 14px; border-radius:12px; background:rgba(255,255,255,.06); color:#E3ECFF}
+  .footer-about p{margin-top:14px; max-width:30em; color:var(--text-2)}
+  .footer-about .sos{display:inline-flex; align-items:center; gap:10px; margin-top:20px; padding:10px 14px; border-radius:12px; background:rgba(255,255,255,.05); border:1px solid var(--line)}
   .sos .i{width:18px; height:18px; color:#FF8A8A}
   .sos a{color:#fff; font-weight:700; text-decoration:none}
   .sos a:hover{text-decoration:underline}
-  .site-footer h2{color:#fff; font-size:.875rem; font-weight:700; letter-spacing:.04em; margin-bottom:14px}
+  .site-footer h2{color:#fff; font-size:.875rem; font-weight:600; letter-spacing:.02em; margin-bottom:14px}
   .site-footer ul{list-style:none; margin:0; padding:0; display:grid; gap:10px}
-  .site-footer nav a{color:#A8B4CE; text-decoration:none; transition:color .15s ease}
+  .site-footer nav a{color:var(--text-2); text-decoration:none; transition:color .15s ease}
   .site-footer nav a:hover{color:#fff}
-  .footer-bottom{display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px 24px; margin-top:56px; padding-top:24px; border-top:1px solid rgba(255,255,255,.1); font-size:.875rem; color:#7D8AA8}
+  .credits{margin-top:56px; font-size:.8125rem; color:var(--text-3)}
+  .credits a{color:var(--text-2); text-underline-offset:3px}
+  .footer-bottom{display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px 24px; margin-top:18px; padding-top:22px; border-top:1px solid var(--line); font-size:.875rem}
   @media (max-width:860px){ .footer-grid{grid-template-columns:1fr 1fr} .footer-about{grid-column:1 / -1} }
   @media (max-width:420px){ .footer-grid{grid-template-columns:1fr} }
 
@@ -387,7 +397,6 @@
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></symbol>
   <symbol id="i-external" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14 21 3"/></symbol>
   <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></symbol>
-  <symbol id="i-map-pin" viewBox="0 0 24 24"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></symbol>
   <symbol id="i-tag" viewBox="0 0 24 24"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/></symbol>
   <symbol id="i-update" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4"/><path d="M12 16V8"/></symbol>
   <symbol id="i-call" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></symbol>
@@ -398,7 +407,7 @@
 <header class="site-header" id="header">
   <div class="container header-row">
     <a class="brand" href="#top">
-      <img src="icon.png" alt="" width="36" height="36">
+      <img src="icon.png" alt="" width="34" height="34">
       <span>GoDoctor</span>
     </a>
     <nav class="nav" aria-label="Main">
@@ -406,22 +415,29 @@
       <a href="#how">How it works</a>
       <a href="#partners">For doctors and pharmacies</a>
     </nav>
-    <a class="btn btn-primary btn-sm header-cta" href="#download">Get the app</a>
+    <a class="btn btn-light btn-sm header-cta" href="#download">Get the app</a>
   </div>
 </header>
 
 <main id="main">
   <section class="hero" id="top">
-    <div class="container hero-grid">
+    <div class="hero-media" aria-hidden="true">
+      <picture>
+        <source media="(max-width: 1100px)" srcset="img/hero-tall.webp" width="1200" height="1500">
+        <img src="img/hero-wide.webp" width="2000" height="1333" alt="" fetchpriority="high">
+      </picture>
+    </div>
+
+    <div class="container hero-inner">
       <div class="hero-copy">
-        <span class="pill"><svg class="i"><use href="#i-map-pin"/></svg>Healthcare on your phone, across Kenya</span>
+        <span class="eyebrow">Healthcare on your phone, across Kenya</span>
         <h1>See a doctor and get your medicine, right from your phone.</h1>
         <p class="lead">GoDoctor connects you with licensed doctors by video and with registered pharmacies near you. Get advice and a prescription, then have your medicine delivered or ready to collect.</p>
         <div class="hero-actions">
-          <a class="btn btn-white hero-android" id="hero-android" href="#android">
+          <a class="btn btn-light hero-android" id="hero-android" href="#android">
             <svg class="i"><use href="#i-android"/></svg>Download for Android
           </a>
-          <a class="btn btn-glass hero-ios" id="hero-ios" href="#ios">
+          <a class="btn btn-ghost hero-ios" id="hero-ios" href="#ios">
             <svg class="i"><use href="#i-phone"/></svg>Get GoDoctor for iOS
           </a>
         </div>
@@ -430,49 +446,21 @@
           <span id="hero-version" hidden><svg class="i"><use href="#i-tag"/></svg><span></span></span>
         </p>
       </div>
+    </div>
 
-      <div class="art hero-art">
-        <div class="phone front">
-          <img src="img/screen-home.webp" width="824" height="1830" fetchpriority="high"
-               alt="The GoDoctor home screen, with See a Doctor and Order Medicine">
-        </div>
-        <div class="phone back">
-          <img src="img/screen-health.webp" width="824" height="1830" decoding="async"
-               alt="The GoDoctor Health tab, showing blood pressure, sugar, weight, heart rate, temperature and oxygen">
-        </div>
-        <div class="chip chip-a" aria-hidden="true">
-          <span class="badge-icon"><svg class="i"><use href="#i-video"/></svg></span>
-          <span><b>Video visits</b><small>with licensed doctors</small></span>
-        </div>
-        <div class="chip chip-b" aria-hidden="true">
-          <span class="badge-icon"><svg class="i"><use href="#i-truck"/></svg></span>
-          <span><b>Delivery or pickup</b><small>from pharmacies near you</small></span>
-        </div>
-      </div>
+    <div class="container">
+      <ul class="trust">
+        <li><svg class="i"><use href="#i-shield"/></svg><div><strong>Licensed doctors</strong><p>Every doctor's licence is checked on the KMPDC register.</p></div></li>
+        <li><svg class="i"><use href="#i-store"/></svg><div><strong>Registered pharmacies</strong><p>Every pharmacy is checked with the Pharmacy and Poisons Board.</p></div></li>
+        <li><svg class="i"><use href="#i-truck"/></svg><div><strong>Delivery or pickup</strong><p>Have your medicine brought to you, or collect it when it's ready.</p></div></li>
+      </ul>
     </div>
   </section>
-
-  <div class="container trust">
-    <div class="trust-card">
-      <div class="trust-item">
-        <span class="icon-tile"><svg class="i"><use href="#i-shield"/></svg></span>
-        <div><h3>Licensed doctors</h3><p>Every doctor's licence is checked on the KMPDC register.</p></div>
-      </div>
-      <div class="trust-item">
-        <span class="icon-tile"><svg class="i"><use href="#i-store"/></svg></span>
-        <div><h3>Registered pharmacies</h3><p>Every pharmacy is checked with the Pharmacy and Poisons Board.</p></div>
-      </div>
-      <div class="trust-item">
-        <span class="icon-tile"><svg class="i"><use href="#i-truck"/></svg></span>
-        <div><h3>Delivery or pickup</h3><p>Have your medicine brought to you, or collect it when it's ready.</p></div>
-      </div>
-    </div>
-  </div>
 
   <section class="section" id="features" aria-labelledby="features-title">
     <div class="container">
       <div class="section-head">
-        <span class="kicker">What you can do</span>
+        <span class="eyebrow">What you can do</span>
         <h2 id="features-title">Your doctor, your medicine and your health, in one app</h2>
         <p>From the first video visit to the last dose of your medicine.</p>
       </div>
@@ -481,8 +469,8 @@
         <article class="feature">
           <div class="feature-media">
             <div class="photo">
-              <img src="img/doctor-video.webp" width="1200" height="675" loading="lazy" decoding="async"
-                   alt="A smiling doctor at her laptop during a video visit">
+              <img src="img/video-call.webp" width="1200" height="800" loading="lazy" decoding="async"
+                   alt="A woman smiling at her phone during a video call">
             </div>
           </div>
           <div class="feature-copy">
@@ -500,8 +488,8 @@
         <article class="feature">
           <div class="feature-media art with-phone">
             <div class="photo">
-              <img src="img/pharmacy.webp" width="1200" height="800" loading="lazy" decoding="async"
-                   alt="Two people reading the label on a box of medicine in a pharmacy">
+              <img src="img/delivery.webp" width="1200" height="760" loading="lazy" decoding="async"
+                   alt="A woman receiving a parcel from a courier">
             </div>
             <div class="phone">
               <img src="img/screen-shop.webp" width="824" height="1830" loading="lazy" decoding="async"
@@ -521,12 +509,14 @@
         </article>
 
         <article class="feature">
-          <div class="feature-media">
-            <div class="panel art">
-              <div class="phone">
-                <img src="img/screen-health.webp" width="824" height="1830" loading="lazy" decoding="async"
-                     alt="The GoDoctor Health tab, with each number marked normal or not">
-              </div>
+          <div class="feature-media art with-phone">
+            <div class="photo">
+              <img src="img/blood-pressure.webp" width="1200" height="800" loading="lazy" decoding="async"
+                   alt="A woman checking her blood pressure with a digital monitor">
+            </div>
+            <div class="phone">
+              <img src="img/screen-health.webp" width="824" height="1830" loading="lazy" decoding="async"
+                   alt="The GoDoctor Health tab, with each number marked normal or not">
             </div>
           </div>
           <div class="feature-copy">
@@ -544,8 +534,8 @@
         <article class="feature">
           <div class="feature-media">
             <div class="photo">
-              <img src="img/family.webp" width="1200" height="767" loading="lazy" decoding="async"
-                   alt="A mother smiling at her young son" style="object-position:30% 50%">
+              <img src="img/family-phone.webp" width="1200" height="801" loading="lazy" decoding="async"
+                   alt="A father and his young son looking at a phone together">
             </div>
           </div>
           <div class="feature-copy">
@@ -562,36 +552,42 @@
     </div>
   </section>
 
-  <section class="section section-alt" id="how" aria-labelledby="how-title">
-    <div class="container">
-      <div class="section-head">
-        <span class="kicker">How it works</span>
-        <h2 id="how-title">See a doctor in three steps</h2>
+  <section class="section section-soft" id="how" aria-labelledby="how-title">
+    <div class="container how-grid">
+      <div>
+        <div class="section-head">
+          <span class="eyebrow">How it works</span>
+          <h2 id="how-title">See a doctor in three steps</h2>
+        </div>
+        <ol class="steps">
+          <li>
+            <span class="step-num">01</span>
+            <div><h3>Get the app</h3><p>Download GoDoctor for Android, or add it to your iPhone's Home Screen. Then create your account.</p></div>
+          </li>
+          <li>
+            <span class="step-num">02</span>
+            <div><h3>Talk to a doctor</h3><p>Tell the doctor how you feel on a video call. Pick someone who's online now, or book a time.</p></div>
+          </li>
+          <li>
+            <span class="step-num">03</span>
+            <div><h3>Get your medicine</h3><p>Your prescription arrives in the app. Order it from a pharmacy near you, for delivery or pickup.</p></div>
+          </li>
+        </ol>
       </div>
-      <ol class="steps">
-        <li class="step">
-          <div class="step-top"><span class="icon-tile"><svg class="i"><use href="#i-download"/></svg></span><span class="step-num">Step 1</span></div>
-          <h3>Get the app</h3>
-          <p>Download GoDoctor for Android, or add it to your iPhone's Home Screen. Then create your account.</p>
-        </li>
-        <li class="step">
-          <div class="step-top"><span class="icon-tile"><svg class="i"><use href="#i-video"/></svg></span><span class="step-num">Step 2</span></div>
-          <h3>Talk to a doctor</h3>
-          <p>Tell the doctor how you feel on a video call. Pick someone who's online now, or book a time.</p>
-        </li>
-        <li class="step">
-          <div class="step-top"><span class="icon-tile"><svg class="i"><use href="#i-pill"/></svg></span><span class="step-num">Step 3</span></div>
-          <h3>Get your medicine</h3>
-          <p>Your prescription arrives in the app. Order it from a pharmacy near you, for delivery or pickup.</p>
-        </li>
-      </ol>
+      <div class="how-art art">
+        <div class="phone">
+          <img src="img/screen-home.webp" width="824" height="1830" loading="lazy" decoding="async"
+               alt="The GoDoctor home screen, with See a Doctor and Order Medicine">
+        </div>
+      </div>
     </div>
   </section>
 
   <section class="section download" id="download" aria-labelledby="download-title">
+    <img class="band-bg" src="img/nairobi-dusk.webp" width="1920" height="1280" alt="" loading="lazy" decoding="async">
     <div class="container">
-      <div class="section-head">
-        <span class="kicker">Download</span>
+      <div class="section-head center">
+        <span class="eyebrow">Download</span>
         <h2 id="download-title">Get GoDoctor</h2>
         <p>Free to download, for Android phones, iPhone and iPad.</p>
       </div>
@@ -608,7 +604,7 @@
             <span class="badge" id="android-badge">Your phone</span>
           </div>
 
-          <a id="dl" class="btn btn-primary" href="https://github.com/ule-msee-flani/godoctor/releases/latest" aria-describedby="meta">
+          <a id="dl" class="btn btn-light" href="https://github.com/ule-msee-flani/godoctor/releases/latest" aria-describedby="meta">
             <svg class="i" id="dl-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-download"/></svg>
             <span id="dl-text">Download for Android</span>
           </a>
@@ -638,7 +634,7 @@
             <span class="badge" id="ios-badge">Your iPhone</span>
           </div>
 
-          <a id="open-ios" class="btn btn-primary" href="app/">
+          <a id="open-ios" class="btn btn-light" href="app/">
             <svg class="i"><use href="#i-arrow"/></svg>
             <span>Get GoDoctor for iOS</span>
           </a>
@@ -672,29 +668,39 @@
     </div>
   </section>
 
-  <section class="section section-alt" id="partners" aria-labelledby="partners-title">
+  <section class="section" id="partners" aria-labelledby="partners-title">
     <div class="container">
       <div class="section-head">
-        <span class="kicker">For doctors and pharmacies</span>
+        <span class="eyebrow">For doctors and pharmacies</span>
         <h2 id="partners-title">Work with GoDoctor</h2>
         <p>Join in the same app your patients use.</p>
       </div>
       <div class="partner-grid">
         <article class="partner">
-          <span class="icon-tile"><svg class="i"><use href="#i-stethoscope"/></svg></span>
-          <h3>For doctors</h3>
-          <p>See patients by video, write prescriptions and follow up by message, all from your phone.</p>
-          <p class="check-note"><svg class="i"><use href="#i-shield"/></svg><span>Sign up and choose <b>I am a doctor</b>. We check your licence on the KMPDC register before patients can find you.</span></p>
+          <div class="partner-photo">
+            <img src="img/doctor-consult.webp" width="1000" height="667" loading="lazy" decoding="async"
+                 alt="A doctor on a video call from her phone, taking notes">
+          </div>
+          <div class="partner-body">
+            <h3>For doctors</h3>
+            <p>See patients by video, write prescriptions and follow up by message, all from your phone.</p>
+            <p class="check-note"><svg class="i"><use href="#i-shield"/></svg><span>Sign up and choose <b>I am a doctor</b>. We check your licence on the KMPDC register before patients can find you.</span></p>
+          </div>
         </article>
         <article class="partner">
-          <span class="icon-tile"><svg class="i"><use href="#i-store"/></svg></span>
-          <h3>For pharmacies</h3>
-          <p>Get prescription orders from patients near you, keep your stock and prices up to date, and offer delivery or pickup.</p>
-          <p class="check-note"><svg class="i"><use href="#i-shield"/></svg><span>Sign up and choose <b>I am a chemist</b>. We check your registration with the Pharmacy and Poisons Board before patients can see your pharmacy.</span></p>
+          <div class="partner-photo">
+            <img src="img/pharmacy-visit.webp" width="1000" height="667" loading="lazy" decoding="async"
+                 alt="Two people choosing medicine in a pharmacy">
+          </div>
+          <div class="partner-body">
+            <h3>For pharmacies</h3>
+            <p>Get prescription orders from patients near you, keep your stock and prices up to date, and offer delivery or pickup.</p>
+            <p class="check-note"><svg class="i"><use href="#i-shield"/></svg><span>Sign up and choose <b>I am a chemist</b>. We check your registration with the Pharmacy and Poisons Board before patients can see your pharmacy.</span></p>
+          </div>
         </article>
       </div>
       <div class="partner-cta">
-        <a class="btn btn-primary" href="#download"><svg class="i"><use href="#i-download"/></svg>Get the app</a>
+        <a class="btn btn-light" href="#download"><svg class="i"><use href="#i-download"/></svg>Get the app</a>
       </div>
     </div>
   </section>
@@ -704,7 +710,7 @@
   <div class="container footer-grid">
     <div class="footer-about">
       <a class="brand" href="#top">
-        <img src="icon.png" alt="" width="36" height="36" loading="lazy">
+        <img src="icon.png" alt="" width="34" height="34" loading="lazy">
         <span>GoDoctor</span>
       </a>
       <p>See a doctor and get your medicine from your phone, across Kenya.</p>
@@ -736,6 +742,7 @@
     </nav>
   </div>
   <div class="container">
+    <p class="credits">Photos by Tessy Agbonome, Ono Kosuki, Kindel Media, cottonbro studio, August de Richelieu, Ninthgrid and Ken Mwaura, on <a href="https://www.pexels.com/">Pexels</a>.</p>
     <div class="footer-bottom">
       <span>© <span id="year">2026</span> GoDoctor</span>
       <span>GoDoctor is not an emergency service.</span>
@@ -751,7 +758,7 @@
 
   document.getElementById('year').textContent = new Date().getFullYear();
 
-  // The header gets a line under it once the page scrolls.
+  // The header turns black once the page scrolls off the photo.
   var header = $('header');
   function onScroll() { header.classList.toggle('scrolled', window.scrollY > 8); }
   window.addEventListener('scroll', onScroll, { passive: true });
