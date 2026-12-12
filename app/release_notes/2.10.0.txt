@@ -1,0 +1,3 @@
+A new Order Medicine shop: search first, your prescriptions ready to order in one tap, shop by how you feel, and prices from chemists near you
+Every medicine has its own page with where to buy it, what it is for and whether you need a prescription, and a prescription from your doctor now pops up during the call
+Doctors pick medicines faster with a dose builder that writes the directions and counts the quantity, and screens now glide forward and back
