@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/app_assets.dart';
+import '../../../core/widgets/icon_plate.dart';
 import '../../../data/models/drug.dart';
 import '../../../data/models/medicine_category.dart';
 import '../../../data/providers/repository_providers.dart';
@@ -11,27 +12,13 @@ import '../../../data/providers/repository_providers.dart';
 /// medicine's own page.
 String medicineHeroTag(String drugId) => 'medicine-picture-$drugId';
 
-/// Tint used for a category's shelf, thumbnails and placeholder art.
+/// Colours for a category's tags, thumbnails and picture backgrounds.
+/// Every form shares the one quiet brand palette (a rainbow of forms looked
+/// like a toy box); the form's icon and name tell them apart.
 extension MedicineCategoryStyle on MedicineCategory {
-  Color get soft => switch (this) {
-    MedicineCategory.tablets => AppColors.primarySoft,
-    MedicineCategory.capsules => AppColors.accentTealSoft,
-    MedicineCategory.syrups => AppColors.warningSoft,
-    MedicineCategory.creams => AppColors.successSoft,
-    MedicineCategory.drops => AppColors.primarySoft,
-    MedicineCategory.injections => AppColors.dangerSoft,
-    MedicineCategory.other => AppColors.border,
-  };
+  Color get soft => AppColors.primarySofter;
 
-  Color get accent => switch (this) {
-    MedicineCategory.tablets => AppColors.primary,
-    MedicineCategory.capsules => AppColors.accentTeal,
-    MedicineCategory.syrups => AppColors.warning,
-    MedicineCategory.creams => AppColors.success,
-    MedicineCategory.drops => AppColors.primaryDark,
-    MedicineCategory.injections => AppColors.danger,
-    MedicineCategory.other => AppColors.inkSoft,
-  };
+  Color get accent => AppColors.primaryDark;
 }
 
 /// A medicine's picture. The first of these that exists wins:
@@ -41,7 +28,7 @@ extension MedicineCategoryStyle on MedicineCategory {
 ///     `assets/images/medicine/products/NAME-FORM.png` or `NAME.png`
 ///     (exact names are listed in that folder's NAMES.txt)
 ///  4. the picture for its category: `assets/images/medicine/categories/SLUG.png`
-///  4. a tinted illustration
+///  5. the form's icon on a pale patterned plate
 class MedicineImage extends ConsumerWidget {
   const MedicineImage({
     super.key,
@@ -64,15 +51,9 @@ class MedicineImage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final category = MedicineCategory.fromForm(drug.form);
 
-    Widget illustration() => ColoredBox(
-      color: const Color(0xFFF3F4F7),
-      child: Center(
-        child: Icon(
-          category.icon,
-          size: (size ?? 120) * 0.44,
-          color: AppColors.ink,
-        ),
-      ),
+    Widget illustration() => MedicinePlaceholder(
+      icon: category.icon,
+      iconSize: size == null ? null : size! * 0.42,
     );
 
     Widget categoryPicture() {

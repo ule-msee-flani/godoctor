@@ -171,9 +171,10 @@ class ChemistProfileScreen extends ConsumerWidget {
         child: ProfileStatsRow(
           stats: [
             ProfileStat(
+              icon: c.ratingCount == 0 ? null : LucideIcons.star,
               value: c.ratingCount == 0
                   ? 'New'
-                  : '${c.ratingAvg.toStringAsFixed(1)} ★',
+                  : c.ratingAvg.toStringAsFixed(1),
               label: c.ratingCount == 0
                   ? 'No reviews yet'
                   : c.ratingCount == 1

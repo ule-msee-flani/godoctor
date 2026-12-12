@@ -8,6 +8,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/format.dart';
 import '../../../core/widgets/highlighted_text.dart';
+import '../../../core/widgets/icon_plate.dart';
 import '../../../core/widgets/loading_view.dart';
 import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/skeleton.dart';
@@ -799,9 +800,7 @@ class _QuickStart extends StatelessWidget {
             children: [
               Expanded(
                 child: _MiniTile(
-                  gradient: AppColors.skyGradient,
                   icon: LucideIcons.store,
-                  color: AppColors.primary,
                   title: 'Pharmacies',
                   subtitle: 'Near you',
                   onTap: () => context.push('/patient/pharmacies'),
@@ -810,9 +809,7 @@ class _QuickStart extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: _MiniTile(
-                  gradient: AppColors.mintGradient,
                   icon: LucideIcons.stethoscope,
-                  color: AppColors.mint,
                   title: 'Ask a doctor',
                   subtitle: 'Get advice first',
                   onTap: () => context.push('/patient/consult/doctors'),
@@ -846,8 +843,13 @@ class _UploadHero extends StatelessWidget {
               child: Stack(
                 alignment: AlignmentDirectional.centerStart,
                 children: [
-                  const Positioned(right: -36, top: -48, child: _Glow(160)),
-                  const Positioned(right: 64, bottom: -70, child: _Glow(130)),
+                  Positioned.fill(
+                    child: CrossPattern(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      spacing: 18,
+                      reach: 0.75,
+                    ),
+                  ),
                   const Positioned(
                     right: 14,
                     top: 0,
@@ -917,22 +919,6 @@ class _UploadHero extends StatelessWidget {
       ),
     );
   }
-}
-
-class _Glow extends StatelessWidget {
-  const _Glow(this.size);
-
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    decoration: BoxDecoration(
-      shape: BoxShape.circle,
-      color: Colors.white.withValues(alpha: 0.08),
-    ),
-  );
 }
 
 /// A prescription slip with a capsule resting on it, drawn in the app's own
@@ -1049,9 +1035,7 @@ class _Capsule extends StatelessWidget {
             width: 24,
             height: 22,
             decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [AppColors.accentTeal, AppColors.success],
-              ),
+              color: AppColors.accentTeal,
               borderRadius: BorderRadius.horizontal(right: r),
             ),
           ),
@@ -1063,17 +1047,13 @@ class _Capsule extends StatelessWidget {
 
 class _MiniTile extends StatelessWidget {
   const _MiniTile({
-    required this.gradient,
     required this.icon,
-    required this.color,
     required this.title,
     required this.subtitle,
     required this.onTap,
   });
 
-  final Gradient gradient;
   final IconData icon;
-  final Color color;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
@@ -1083,51 +1063,49 @@ class _MiniTile extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     return Pressable(
       child: Material(
-        borderRadius: BorderRadius.circular(20),
+        color: AppColors.white,
         clipBehavior: Clip.antiAlias,
-        child: Ink(
-          decoration: BoxDecoration(gradient: gradient),
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Row(
-                children: [
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: AppColors.white,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(icon, size: 19, color: color),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: text.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: const BorderSide(color: AppColors.border),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(11),
+            child: Row(
+              children: [
+                IconPlate(icon: icon, size: 40, iconSize: 19, radius: 12),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
                         ),
-                        Text(
-                          subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: text.labelSmall?.copyWith(
-                            color: AppColors.inkSoft,
-                          ),
+                      ),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.labelSmall?.copyWith(
+                          color: AppColors.inkSoft,
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+                const Icon(
+                  LucideIcons.chevronRight,
+                  size: 16,
+                  color: AppColors.inkFaint,
+                ),
+              ],
             ),
           ),
         ),
@@ -1242,7 +1220,7 @@ class _CatalogueHeader extends StatelessWidget {
                 Tooltip(
                   message: 'Show all medicines',
                   child: Material(
-                    color: s.soft,
+                    color: AppColors.primarySoft,
                     borderRadius: BorderRadius.circular(20),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(20),
@@ -1252,17 +1230,25 @@ class _CatalogueHeader extends StatelessWidget {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(s.icon, size: 14, color: s.color),
+                            Icon(
+                              s.icon,
+                              size: 14,
+                              color: AppColors.primaryDark,
+                            ),
                             const SizedBox(width: 6),
                             Text(
                               s.label,
                               style: text.labelMedium?.copyWith(
-                                color: s.color,
+                                color: AppColors.primaryDark,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
                             const SizedBox(width: 4),
-                            Icon(LucideIcons.x, size: 14, color: s.color),
+                            const Icon(
+                              LucideIcons.x,
+                              size: 14,
+                              color: AppColors.primaryDark,
+                            ),
                           ],
                         ),
                       ),

@@ -271,20 +271,8 @@ class _RateSheetState extends State<_RateSheet> {
             ),
             const SizedBox(height: 10),
             // A face that follows the stars.
-            SizedBox(
-              height: 56,
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 220),
-                transitionBuilder: (c, a) =>
-                    ScaleTransition(scale: a, child: c),
-                child: Text(
-                  const ['🤔', '😞', '🙁', '😐', '🙂', '😍'][_rating],
-                  key: ValueKey(_rating),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 44),
-                ),
-              ),
-            ),
+            Center(child: _RatingFace(rating: _rating)),
+            const SizedBox(height: 4),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -390,7 +378,55 @@ class _RateSheetState extends State<_RateSheet> {
   }
 }
 
-/// A small optional star row ("On time ★★★★☆").
+/// A drawn face on a soft disc that follows the stars: red for a bad
+/// visit, amber for so-so, green for a good one.
+class _RatingFace extends StatelessWidget {
+  const _RatingFace({required this.rating});
+
+  final int rating;
+
+  static const _faces = [
+    LucideIcons.smilePlus,
+    LucideIcons.angry,
+    LucideIcons.frown,
+    LucideIcons.meh,
+    LucideIcons.smile,
+    LucideIcons.laugh,
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final (fg, bg) = switch (rating) {
+      0 => (AppColors.inkFaint, AppColors.primarySofter),
+      1 || 2 => (AppColors.danger, AppColors.dangerSoft),
+      3 => (AppColors.warning, AppColors.warningSoft),
+      _ => (AppColors.success, AppColors.successSoft),
+    };
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOut,
+      width: 60,
+      height: 60,
+      decoration: BoxDecoration(
+        color: bg,
+        shape: BoxShape.circle,
+        border: Border.all(color: fg.withValues(alpha: 0.25)),
+      ),
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 220),
+        transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+        child: Icon(
+          _faces[rating.clamp(0, 5)],
+          key: ValueKey(rating),
+          size: 30,
+          color: fg,
+        ),
+      ),
+    );
+  }
+}
+
+/// A small optional star row, e.g. "On time" with four of five stars.
 class _SubScore extends StatelessWidget {
   const _SubScore({
     required this.label,

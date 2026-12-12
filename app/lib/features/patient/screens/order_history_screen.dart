@@ -201,12 +201,26 @@ class _OrderCard extends StatelessWidget {
                       if (order.canRate)
                         Padding(
                           padding: const EdgeInsets.only(top: 4),
-                          child: Text(
-                            '★ Rate this pharmacy',
-                            style: text.labelMedium?.copyWith(
-                              color: AppColors.warning,
-                              fontWeight: FontWeight.w700,
-                            ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                LucideIcons.star,
+                                size: 14,
+                                color: AppColors.warning,
+                              ),
+                              const SizedBox(width: 5),
+                              Flexible(
+                                child: Text(
+                                  'Rate this pharmacy',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: text.labelMedium?.copyWith(
+                                    color: AppColors.warning,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         )
                       else if (order.myRating != null)

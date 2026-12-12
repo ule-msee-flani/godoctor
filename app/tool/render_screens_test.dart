@@ -3,10 +3,13 @@
 //
 //   flutter test tool/render_screens_test.dart --dart-define=OUT=<folder>
 //
+// Add --dart-define=SCALE=3 for phone-sharp pictures (3 pixels a point).
+//
 // Writes <folder>/<name>.png for each screen below. It's a "test" only
 // because that's the easiest way to get dart:ui drawing without a device.
-// Inter (the app's font) is downloaded from Google Fonts like the app does,
-// so this needs the internet; icons come from the Lucide font.
+// It works offline: the app's font (Inter, from Google Fonts) is stood in
+// for by Segoe UI, which Windows has, and icons come from the Lucide font.
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -39,6 +42,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../test/support/fakes.dart';
 
 const _out = String.fromEnvironment('OUT');
+const _scale = String.fromEnvironment('SCALE', defaultValue: '1');
+
+/// The app's theme, built once (see main).
+late final ThemeData _theme;
 const _w = 412.0, _h = 915.0;
 
 Drug _d(
@@ -126,7 +133,6 @@ Widget _app(String initial) {
       ),
     ],
   );
-  final theme = AppTheme.patientTheme;
   return ProviderScope(
     overrides: [
       currentUserIdProvider.overrideWithValue('p1'),
@@ -189,20 +195,39 @@ Widget _app(String initial) {
     ],
     child: MaterialApp.router(
       debugShowCheckedModeBanner: false,
-      theme: theme,
+      theme: _theme,
       routerConfig: router,
     ),
   );
 }
 
 Future<void> _loadFonts() async {
-  Future<ByteData> file(String path) async =>
-      ByteData.sublistView(await File(path).readAsBytes());
-  for (final family in ['Roboto']) {
-    final loader = FontLoader(family)
-      ..addFont(file('C:/Windows/Fonts/segoeui.ttf'))
-      ..addFont(file('C:/Windows/Fonts/seguisb.ttf'))
-      ..addFont(file('C:/Windows/Fonts/segoeuib.ttf'));
+  // Light, regular, semibold, bold and black, read once.
+  final weights = [
+    for (final name in [
+      'segoeuil',
+      'segoeui',
+      'seguisb',
+      'segoeuib',
+      'seguibl',
+    ])
+      ByteData.sublistView(
+        await File('C:/Windows/Fonts/$name.ttf').readAsBytes(),
+      ),
+  ];
+  // Google Fonts names each weight of Inter as a family of its own
+  // (Inter_regular, Inter_700, ...), and the test engine ignores the
+  // fallback family, so Segoe UI goes in under every one of those names.
+  final families = [
+    'Roboto',
+    'Inter_regular',
+    for (final w in [100, 200, 300, 500, 600, 700, 800, 900]) 'Inter_$w',
+  ];
+  for (final family in families) {
+    final loader = FontLoader(family);
+    for (final bytes in weights) {
+      loader.addFont(Future.value(bytes));
+    }
     await loader.load();
   }
   final icons = FontLoader('packages/lucide_icons_flutter/Lucide')
@@ -215,8 +240,11 @@ Future<void> _loadFonts() async {
 void main() {
   testWidgets('render screens', (tester) async {
     expect(_out, isNotEmpty, reason: 'pass --dart-define=OUT=<folder>');
-    // Tests block the network; this tool fetches the real app font.
-    HttpOverrides.global = null;
+    // Google Fonts can't fetch Inter here. Build the theme in a zone that
+    // swallows those failed loads, so they don't fail the run; the Inter
+    // family names are filled with Segoe UI in _loadFonts.
+    GoogleFonts.config.allowRuntimeFetching = false;
+    runZonedGuarded(() => _theme = AppTheme.patientTheme, (_, _) {});
     Directory(_out).createSync(recursive: true);
     // Saved settings stay in memory, like in the app's tests.
     // ignore: invalid_use_of_visible_for_testing_member
@@ -248,7 +276,10 @@ void main() {
       final b =
           frame.currentContext!.findRenderObject()! as RenderRepaintBoundary;
       final image =
-          await tester.runAsync(() => b.toImage(pixelRatio: 1)) as ui.Image;
+          await tester.runAsync(
+                () => b.toImage(pixelRatio: double.parse(_scale)),
+              )
+              as ui.Image;
       final bytes =
           await tester.runAsync(
                 () => image.toByteData(format: ui.ImageByteFormat.png),
@@ -263,12 +294,6 @@ void main() {
       Future<void> Function()? then,
     }) async {
       await tester.pumpWidget(RepaintBoundary(key: frame, child: app));
-      await tester.runAsync(
-        () => GoogleFonts.pendingFonts().timeout(
-          const Duration(seconds: 20),
-          onTimeout: () => const [],
-        ),
-      );
       await settle();
       if (then != null) {
         await then();

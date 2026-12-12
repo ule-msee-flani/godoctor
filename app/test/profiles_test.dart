@@ -235,8 +235,14 @@ void main() {
     );
     expect(find.text('Paracetamol (Panadol)'), findsNWidgets(2));
 
-    // The average of everyone's ratings, and what they said.
-    expect(find.text('3.5 ★'), findsOneWidget);
+    // The average of everyone's ratings (with a star icon, no star
+    // character), and what they said.
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is ProfileStat && w.value == '3.5' && w.icon != null,
+      ),
+      findsOneWidget,
+    );
     await tester.scrollUntilVisible(
       find.text('Had to wait long'),
       300,

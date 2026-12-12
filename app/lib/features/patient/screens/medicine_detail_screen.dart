@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/format.dart';
+import '../../../core/widgets/icon_plate.dart';
 import '../../../core/widgets/loading_view.dart';
 import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/skeleton.dart';
@@ -534,20 +535,13 @@ class _Offer extends StatelessWidget {
               padding: const EdgeInsets.all(12),
               child: Row(
                 children: [
-                  Container(
-                    width: 46,
-                    height: 46,
-                    decoration: BoxDecoration(
-                      color: best
-                          ? AppColors.primarySoft
-                          : const Color(0xFFF3F4F7),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Icon(
-                      LucideIcons.store,
-                      size: 20,
-                      color: best ? AppColors.primary : AppColors.ink,
-                    ),
+                  IconPlate(
+                    icon: LucideIcons.store,
+                    size: 46,
+                    iconSize: 20,
+                    radius: 14,
+                    selected: best,
+                    shadow: false,
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -804,15 +798,7 @@ class _Promises extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: AppColors.primarySoft,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(icon, size: 18, color: AppColors.primary),
-                ),
+                IconPlate(icon: icon, size: 36, iconSize: 18, radius: 11),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(

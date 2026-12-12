@@ -3,37 +3,32 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/icon_plate.dart';
 import '../../core/widgets/motion.dart';
 import '../../data/models/drug.dart';
 
 /// A shelf of over-the-counter medicines for one everyday problem.
+///
+/// Every shelf is drawn the same way (an [IconPlate] in the brand blues);
+/// only its icon and name tell it apart.
 class SymptomShelf {
-  const SymptomShelf(this.label, this.icon, this.color, this.keywords);
+  const SymptomShelf(this.label, this.icon, this.keywords);
 
   final String label;
   final IconData icon;
 
-  /// The shelf's own colour (its tile, and the filter when it's on).
-  final Color color;
-
   /// Medicine names (or parts of them) that belong on this shelf.
   final List<String> keywords;
-
-  /// A pale wash of [color] for the tile behind the icon.
-  Color get soft => Color.lerp(color, Colors.white, 0.86)!;
 }
 
 const kSymptomShelves = <SymptomShelf>[
-  SymptomShelf('Headache', LucideIcons.brain, Color(0xFF7B5CE6), [
+  SymptomShelf('Headache', LucideIcons.brain, [
     'paracetamol',
     'ibuprofen',
     'aspirin',
   ]),
-  SymptomShelf('Fever', LucideIcons.thermometer, Color(0xFFE0433D), [
-    'paracetamol',
-    'ibuprofen',
-  ]),
-  SymptomShelf('Cold & flu', LucideIcons.snowflake, Color(0xFF1B63F2), [
+  SymptomShelf('Fever', LucideIcons.thermometer, ['paracetamol', 'ibuprofen']),
+  SymptomShelf('Cold & flu', LucideIcons.snowflake, [
     'cetirizine',
     'chlorpheniramine',
     'loratadine',
@@ -42,53 +37,42 @@ const kSymptomShelves = <SymptomShelf>[
     'vitamin c',
     'paracetamol',
   ]),
-  SymptomShelf('Cough', LucideIcons.wind, Color(0xFF0EA5A8), [
-    'dextromethorphan',
-    'cough',
-  ]),
-  SymptomShelf('Heartburn', LucideIcons.flame, Color(0xFFE9804C), [
+  SymptomShelf('Cough', LucideIcons.wind, ['dextromethorphan', 'cough']),
+  SymptomShelf('Heartburn', LucideIcons.flame, [
     'magnesium trisilicate',
     'calcium carbonate',
     'omeprazole',
     'ranitidine',
     'antacid',
   ]),
-  SymptomShelf('Allergy', LucideIcons.flower2, Color(0xFFD9467F), [
+  SymptomShelf('Allergy', LucideIcons.flower2, [
     'cetirizine',
     'loratadine',
     'chlorpheniramine',
   ]),
-  SymptomShelf('Diarrhoea', LucideIcons.droplets, Color(0xFF1C8FD6), [
+  SymptomShelf('Diarrhoea', LucideIcons.droplets, [
     'oral rehydration',
     'zinc',
     'loperamide',
   ]),
-  SymptomShelf('Constipation', LucideIcons.leaf, Color(0xFF17A673), [
-    'bisacodyl',
-    'lactulose',
-  ]),
-  SymptomShelf('Aches & pain', LucideIcons.bone, Color(0xFFD9861A), [
+  SymptomShelf('Constipation', LucideIcons.leaf, ['bisacodyl', 'lactulose']),
+  SymptomShelf('Aches & pain', LucideIcons.bone, [
     'ibuprofen',
     'diclofenac',
     'paracetamol',
     'aspirin',
   ]),
-  SymptomShelf('Skin & itch', LucideIcons.hand, Color(0xFF12A58A), [
+  SymptomShelf('Skin & itch', LucideIcons.hand, [
     'hydrocortisone',
     'clotrimazole',
     'permethrin',
     'benzyl benzoate',
     'calamine',
   ]),
-  SymptomShelf('Nausea', LucideIcons.waves, Color(0xFF5B6CF0), [
-    'metoclopramide',
-  ]),
-  SymptomShelf('Eyes', LucideIcons.eye, Color(0xFF0E8FA8), ['eye']),
-  SymptomShelf('Worms', LucideIcons.worm, Color(0xFF9A6B3F), [
-    'albendazole',
-    'mebendazole',
-  ]),
-  SymptomShelf('Vitamins', LucideIcons.citrus, Color(0xFFEA9A0B), [
+  SymptomShelf('Nausea', LucideIcons.waves, ['metoclopramide']),
+  SymptomShelf('Eyes', LucideIcons.eye, ['eye']),
+  SymptomShelf('Worms', LucideIcons.worm, ['albendazole', 'mebendazole']),
+  SymptomShelf('Vitamins', LucideIcons.citrus, [
     'vitamin',
     'multivitamin',
     'ferrous',
@@ -183,32 +167,15 @@ class _NeedTile extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               AnimatedScale(
-                scale: selected ? 1.08 : 1,
+                scale: selected ? 1.06 : 1,
                 duration: time,
                 curve: curve,
-                child: AnimatedContainer(
-                  duration: time,
-                  curve: Curves.easeOut,
-                  width: 54,
-                  height: 54,
-                  decoration: BoxDecoration(
-                    color: selected ? shelf.color : shelf.soft,
-                    borderRadius: BorderRadius.circular(18),
-                    boxShadow: selected
-                        ? [
-                            BoxShadow(
-                              color: shelf.color.withValues(alpha: 0.35),
-                              blurRadius: 14,
-                              offset: const Offset(0, 6),
-                            ),
-                          ]
-                        : const [],
-                  ),
-                  child: Icon(
-                    shelf.icon,
-                    size: 24,
-                    color: selected ? Colors.white : shelf.color,
-                  ),
+                child: IconPlate(
+                  icon: shelf.icon,
+                  size: 56,
+                  iconSize: 24,
+                  radius: 17,
+                  selected: selected,
                 ),
               ),
               const SizedBox(height: 7),
@@ -218,7 +185,7 @@ class _NeedTile extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: text.labelSmall?.copyWith(
-                  color: selected ? shelf.color : AppColors.ink,
+                  color: selected ? AppColors.primaryDark : AppColors.ink,
                   fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                 ),
               ),
