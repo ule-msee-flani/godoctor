@@ -590,16 +590,31 @@ void callTests() {
     await _settle(tester);
     expect(find.text('Paracetamol'), findsWidgets);
 
-    await tester.tap(find.text('Prescribe'));
+    await tester.tap(find.byTooltip('Prescribe Paracetamol'));
     await _settle(tester);
-    await tester.tap(find.text('1 tablet twice daily'));
+    // The dose is built from taps; the directions are written out.
+    await tester.tap(find.text('Twice daily'));
     await tester.pump();
+    expect(find.textContaining('1 tablet twice daily'), findsOneWidget);
     await tester.ensureVisible(find.text('Add to prescription'));
     await tester.tap(find.text('Add to prescription'));
     await _settle(tester);
 
-    // The medicine is now marked on the showcase and counted on the tab.
-    expect(find.text('Edit dose'), findsOneWidget);
+    // The medicine is now marked in the list and counted on the tab.
+    await tester.scrollUntilVisible(
+      find.byTooltip('Edit dose of Paracetamol'),
+      100,
+      scrollable: find
+          .descendant(
+            of: find.byType(PrescribeMedicinesPanel),
+            matching: find.byWidgetPredicate(
+              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+            ),
+          )
+          .first,
+    );
+    expect(find.byTooltip('Edit dose of Paracetamol'), findsOneWidget);
+    expect(find.text('1 medicine on the prescription'), findsOneWidget);
     await tester.tap(find.text('Prescription (1)'));
     await _settle(tester);
     expect(find.text('1 tablet twice daily'), findsOneWidget);

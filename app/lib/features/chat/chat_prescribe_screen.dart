@@ -86,6 +86,7 @@ class _ChatPrescribeScreenState extends ConsumerState<ChatPrescribeScreen>
             draft: draft,
             onPrescribe: (drug, {template}) =>
                 prescribe(drug, template: template),
+            onReview: () => _tabs.animateTo(1),
           ),
           PrescriptionDraftPanel(
             consultationId: widget.consultationId,

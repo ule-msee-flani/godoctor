@@ -23,6 +23,17 @@ enum MedicineCategory {
 
   String get imageBase => 'assets/images/medicine/categories/$slug';
 
+  /// For filter chips: "Syrups", "Creams", "Drops & sprays".
+  String get shortLabel => switch (this) {
+    tablets => 'Tablets',
+    capsules => 'Capsules',
+    syrups => 'Syrups',
+    creams => 'Creams',
+    drops => 'Drops & sprays',
+    injections => 'Injections',
+    other => 'Other',
+  };
+
   /// Maps the free-text `drugs.form` value to a shelf.
   static MedicineCategory fromForm(String? form) {
     final f = (form ?? '').toLowerCase();

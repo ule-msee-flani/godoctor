@@ -79,6 +79,11 @@ class _DoctorCallScreenState extends ConsumerState<DoctorCallScreen>
   @override
   String get draftConsultationId => widget.consultationId;
 
+  String? _allergies;
+
+  @override
+  String? get patientAllergies => _allergies;
+
   @override
   void initState() {
     super.initState();
@@ -244,6 +249,7 @@ class _DoctorCallScreenState extends ConsumerState<DoctorCallScreen>
       _summaryLoaded = true;
       _summary.load(consultation);
     }
+    _allergies = detail.patient?.allergies;
     final patientName = (detail.patient?.name.isNotEmpty ?? false)
         ? detail.patient!.name
         : 'Patient';
@@ -287,6 +293,8 @@ class _DoctorCallScreenState extends ConsumerState<DoctorCallScreen>
       onSearch: (_) => setState(() {}),
       draft: draft,
       onPrescribe: (drug, {template}) => prescribe(drug, template: template),
+      onReview: () => _tabs.animateTo(2),
+      allergies: _allergies,
     );
     final prescriptionTab = PrescriptionDraftPanel(
       consultationId: widget.consultationId,
