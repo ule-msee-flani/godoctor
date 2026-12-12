@@ -29,6 +29,7 @@ import 'package:godoctor_app/data/repositories/prescription_repository.dart';
 import 'package:godoctor_app/features/chat/chat_screen.dart';
 import 'package:godoctor_app/features/chat/chats_screen.dart';
 import 'package:godoctor_app/features/patient/health/health_story_screen.dart';
+import 'package:godoctor_app/features/call/rx_arrival_banner.dart';
 import 'package:godoctor_app/features/patient/screens/patient_call_screen.dart';
 import 'package:godoctor_app/features/patient/visit/visit_summary_screen.dart';
 
@@ -126,13 +127,14 @@ class _Consultations extends ConsultationRepository {
 }
 
 class _Prescriptions extends PrescriptionRepository {
-  _Prescriptions({this.list});
+  _Prescriptions({this.list, this.stream});
 
   final List<Prescription>? list;
+  final Stream<List<Prescription>>? stream;
 
   @override
   Stream<List<Prescription>> watchForConsultation(String consultationId) =>
-      Stream.value(list ?? [_rx]);
+      stream ?? Stream.value(list ?? [_rx]);
   @override
   Future<List<Prescription>> fetchForPatient(String patientId) async =>
       list ?? [_rx];
@@ -225,6 +227,7 @@ Future<void> _render(
   Stream<Consultation?>? consultation,
   _Chats? chats,
   List<Prescription>? prescriptions,
+  Stream<List<Prescription>>? prescriptionStream,
   GoRouter? router,
   bool callOverlay = false,
 }) async {
@@ -249,7 +252,7 @@ Future<void> _render(
           _Consultations(consultation ?? Stream.value(_consultation())),
         ),
         prescriptionRepositoryProvider.overrideWithValue(
-          _Prescriptions(list: prescriptions),
+          _Prescriptions(list: prescriptions, stream: prescriptionStream),
         ),
         doctorDirectoryRepositoryProvider.overrideWithValue(_Directory()),
         chatRepositoryProvider.overrideWithValue(chats ?? _Chats()),
@@ -324,6 +327,48 @@ void main() {
     expect(find.text('Dr Jane Wanjiru joined'), findsOneWidget);
     expect(find.byType(VideoCallPanel), findsOneWidget);
     expect(find.text('Camera off'), findsOneWidget, reason: 'as asked');
+    expect(tester.takeException(), isNull);
+    await _close(tester);
+  });
+
+  testWidgets('a prescription sent mid-call bounces in and opens in one tap', (
+    tester,
+  ) async {
+    final rx = StreamController<List<Prescription>>();
+    addTearDown(rx.close);
+    await _render(
+      tester,
+      const PatientCallScreen(consultationId: 'c1'),
+      consultation: Stream.value(
+        _consultation(
+          status: ConsultationStatus.inProgress,
+          doctorJoinedAt: _now,
+        ),
+      ),
+      prescriptionStream: rx.stream,
+    );
+    rx.add(const []);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byType(RxArrivalBanner), findsNothing);
+
+    // The doctor sends it.
+    rx.add([_rx]);
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('Prescription from Dr Jane Wanjiru'), findsOneWidget);
+    expect(find.text('1 medicine · ready to order'), findsOneWidget);
+
+    await tester.tap(find.text('View'));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    // Straight to the prescription, over the call: nothing to scroll to.
+    expect(find.text('Order these medicines'), findsOneWidget);
+    expect(find.text('2 tablets three times daily'), findsWidgets);
+    expect(find.byType(RxArrivalBanner), findsNothing);
     expect(tester.takeException(), isNull);
     await _close(tester);
   });

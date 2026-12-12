@@ -19,6 +19,7 @@ import '../../../services/data_saver.dart';
 import '../../call/active_call.dart';
 import '../../call/call_room.dart';
 import '../../call/call_stage.dart';
+import '../../call/rx_arrival_banner.dart';
 import '../../medications/dose_reminder_sheet.dart';
 import '../../prescription/digital_prescription.dart';
 import '../../prescription/suggested_chemist_card.dart';
@@ -93,7 +94,6 @@ class _PatientCallScreenState extends ConsumerState<PatientCallScreen> {
   int _seen = 0;
   bool _panelOpen = false;
   bool _rxNotice = false;
-  Timer? _rxTimer;
 
   /// Leaving on purpose (left, or the visit ended): don't keep the call
   /// floating. Minimized: don't pull it back full screen.
@@ -111,7 +111,6 @@ class _PatientCallScreenState extends ConsumerState<PatientCallScreen> {
   @override
   void dispose() {
     _joinedTimer?.cancel();
-    _rxTimer?.cancel();
     if (!_leaving) {
       final calls = _calls;
       final id = _id;
@@ -129,13 +128,88 @@ class _PatientCallScreenState extends ConsumerState<PatientCallScreen> {
     });
   }
 
+  /// The doctor just sent a prescription: a banner bounces in over the
+  /// call (it dismisses itself).
   void _newPrescription() {
-    HapticFeedback.mediumImpact();
     setState(() => _rxNotice = true);
-    _rxTimer?.cancel();
-    _rxTimer = Timer(const Duration(seconds: 8), () {
-      if (mounted) setState(() => _rxNotice = false);
+  }
+
+  /// The newest prescription, over the call, without leaving it: read it,
+  /// set reminders, or order the medicines (the call carries on in its
+  /// floating window).
+  Future<void> _showPrescription(
+    Prescription p, {
+    required String doctorName,
+    required String? doctorDetail,
+    required String patientName,
+    required int? patientAge,
+    required String? patientGender,
+    required int count,
+  }) async {
+    setState(() {
+      _rxNotice = false;
+      _seen = count;
     });
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: AppColors.primarySofter,
+      builder: (sheet) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.9,
+        minChildSize: 0.5,
+        maxChildSize: 0.96,
+        builder: (context, scroll) => ListView(
+          controller: scroll,
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+          children: [
+            DigitalPrescription(
+              doctorName: doctorName,
+              doctorDetail: doctorDetail,
+              patientName: patientName,
+              patientAge: patientAge,
+              patientGender: patientGender,
+              items: p.items,
+              issuedAt: p.issuedAt.toLocal(),
+              validUntil: p.validUntil,
+              reference: p.id,
+            ),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: () {
+                Navigator.of(sheet).pop();
+                _orderFromCall(p);
+              },
+              icon: const Icon(LucideIcons.shoppingBag, size: 18),
+              label: const Text('Order these medicines'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () => showDoseReminderSheet(context, items: p.items),
+              icon: const Icon(LucideIcons.alarmClock, size: 18),
+              label: const Text('Remind me to take these'),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'You can keep talking while you order: the call stays in a '
+              'small window.',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Order mid-call: the call shrinks to its floating window over the
+  /// order page.
+  void _orderFromCall(Prescription p) {
+    final router = GoRouter.of(context);
+    _minimize();
+    router.push('/patient/prescription/${p.id}/order');
   }
 
   void _visitEnded() {
@@ -374,160 +448,112 @@ class _PatientCallScreenState extends ConsumerState<PatientCallScreen> {
         value: SystemUiOverlayStyle.light,
         child: Scaffold(
           backgroundColor: AppColors.ink,
-          body: CallStage(
-            key: _stage,
-            panelTitle: prescriptions.isEmpty
-                ? 'Prescription & details'
-                : prescriptions.length == 1
-                ? 'Your prescription'
-                : 'Your prescriptions (${prescriptions.length})',
-            panelIcon: prescriptions.isEmpty
-                ? LucideIcons.clipboardList
-                : LucideIcons.fileCheck,
-            panelBadge: unseen > 0 ? '$unseen new' : null,
-            onOpenChanged: (open) => setState(() {
-              _panelOpen = open;
-              if (open) {
-                _seen = prescriptions.length;
-                _rxNotice = false;
-              }
-            }),
-            video:
-                (
-                  context, {
-                  required panelOpen,
-                  required togglePanel,
-                  required topInset,
-                }) => CallRoomBuilder(
-                  room: room,
-                  builder: (context, room) => VideoCallPanel(
-                    otherPartyName: doctorName,
-                    otherPartyRole: consultation.specialtyRequested,
-                    startedAt: consultation.startedAt,
-                    listeners: listeners,
-                    remoteCameraOff: room != null && room.isLive
-                        ? room.otherCameraOff
-                        : !doctorVideo,
-                    remoteVideo: room?.otherVideoView(),
-                    selfVideo: room?.selfVideoView(),
-                    live: room?.isLive ?? false,
-                    connection: callLinkNotice(room, doctorName),
-                    otherSpeaking: room?.otherSpeaking ?? false,
-                    selfSpeaking: room?.selfSpeaking ?? false,
-                    otherMuted: room?.otherMuted ?? false,
-                    signal: room?.signal,
-                    onFlipCamera: room != null && room.canFlip
-                        ? room.flipCamera
-                        : null,
-                    otherPhotoUrl: doctorPhoto,
-                    selfPhotoUrl: myPhoto,
-                    startWithCameraOff: cameraOff,
-                    radius: 0,
-                    topInset: topInset,
-                    onBack: _minimize,
-                    muted: mine?.muted,
-                    onToggleMute: mine == null ? null : _calls.toggleMute,
-                    cameraOff: mine?.cameraOff,
-                    onCameraChanged: mine == null
-                        ? null
-                        : (off) {
-                            setState(() => _myCameraOff = off);
-                            _calls.setCameraOff(off);
-                          },
-                    speakerOn: mine?.speakerOn,
-                    onToggleSpeaker: mine == null ? null : _calls.toggleSpeaker,
-                    onPanel: togglePanel,
-                    panelOpen: panelOpen,
-                    panelBadge: unseen > 0,
-                    notice: _justJoined
-                        ? _JoinedPill(doctorName: doctorName)
-                        : _rxNotice
-                        ? _PrescriptionNotice(
-                            doctorName: doctorName,
-                            onView: () => _stage.currentState?.open(),
-                          )
-                        : null,
-                    onEndCall: () => _leave(context, waiting: false),
-                  ),
+          body: Stack(
+            children: [
+              CallStage(
+                key: _stage,
+                panelTitle: prescriptions.isEmpty
+                    ? 'Prescription & details'
+                    : prescriptions.length == 1
+                    ? 'Your prescription'
+                    : 'Your prescriptions (${prescriptions.length})',
+                panelIcon: prescriptions.isEmpty
+                    ? LucideIcons.clipboardList
+                    : LucideIcons.fileCheck,
+                panelBadge: unseen > 0 ? '$unseen new' : null,
+                onOpenChanged: (open) => setState(() {
+                  _panelOpen = open;
+                  if (open) {
+                    _seen = prescriptions.length;
+                    _rxNotice = false;
+                  }
+                }),
+                video:
+                    (
+                      context, {
+                      required panelOpen,
+                      required togglePanel,
+                      required topInset,
+                    }) => CallRoomBuilder(
+                      room: room,
+                      builder: (context, room) => VideoCallPanel(
+                        otherPartyName: doctorName,
+                        otherPartyRole: consultation.specialtyRequested,
+                        startedAt: consultation.startedAt,
+                        listeners: listeners,
+                        remoteCameraOff: room != null && room.isLive
+                            ? room.otherCameraOff
+                            : !doctorVideo,
+                        remoteVideo: room?.otherVideoView(),
+                        selfVideo: room?.selfVideoView(),
+                        live: room?.isLive ?? false,
+                        connection: callLinkNotice(room, doctorName),
+                        otherSpeaking: room?.otherSpeaking ?? false,
+                        selfSpeaking: room?.selfSpeaking ?? false,
+                        otherMuted: room?.otherMuted ?? false,
+                        signal: room?.signal,
+                        onFlipCamera: room != null && room.canFlip
+                            ? room.flipCamera
+                            : null,
+                        otherPhotoUrl: doctorPhoto,
+                        selfPhotoUrl: myPhoto,
+                        startWithCameraOff: cameraOff,
+                        radius: 0,
+                        topInset: topInset,
+                        onBack: _minimize,
+                        muted: mine?.muted,
+                        onToggleMute: mine == null ? null : _calls.toggleMute,
+                        cameraOff: mine?.cameraOff,
+                        onCameraChanged: mine == null
+                            ? null
+                            : (off) {
+                                setState(() => _myCameraOff = off);
+                                _calls.setCameraOff(off);
+                              },
+                        speakerOn: mine?.speakerOn,
+                        onToggleSpeaker: mine == null
+                            ? null
+                            : _calls.toggleSpeaker,
+                        onPanel: togglePanel,
+                        panelOpen: panelOpen,
+                        panelBadge: unseen > 0,
+                        notice: _justJoined
+                            ? _JoinedPill(doctorName: doctorName)
+                            : null,
+                        onEndCall: () => _leave(context, waiting: false),
+                      ),
+                    ),
+                panel: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                  children: [
+                    ...prescriptionList(),
+                    const SizedBox(height: 4),
+                    FamilySessionPanel(consultationId: _id),
+                  ],
                 ),
-            panel: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-              children: [
-                ...prescriptionList(),
-                const SizedBox(height: 4),
-                FamilySessionPanel(consultationId: _id),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// "Dr X sent you a prescription · View", over the video.
-class _PrescriptionNotice extends StatelessWidget {
-  const _PrescriptionNotice({required this.doctorName, required this.onView});
-
-  final String doctorName;
-  final VoidCallback onView;
-
-  @override
-  Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 450),
-      curve: Curves.easeOutBack,
-      builder: (context, t, child) => Transform.scale(
-        scale: 0.85 + 0.15 * t,
-        child: Opacity(opacity: t.clamp(0, 1), child: child),
-      ),
-      child: Material(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(30),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(30),
-          onTap: onView,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  LucideIcons.fileCheck,
-                  size: 16,
-                  color: AppColors.success,
-                ),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    '$doctorName sent you a prescription',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelLarge,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: const Text(
-                    'View',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12.5,
+              ),
+              if (_rxNotice && prescriptions.isNotEmpty)
+                Positioned(
+                  left: 12,
+                  right: 12,
+                  top: MediaQuery.paddingOf(context).top + 8,
+                  child: RxArrivalBanner(
+                    key: ValueKey(prescriptions.last.id),
+                    doctorName: doctorName,
+                    medicines: prescriptions.last.items.length,
+                    onDismiss: () => setState(() => _rxNotice = false),
+                    onView: () => _showPrescription(
+                      prescriptions.last,
+                      doctorName: doctorName,
+                      doctorDetail: consultation.specialtyRequested,
+                      patientName: patientName,
+                      patientAge: patient?.ageOn(prescriptions.last.issuedAt),
+                      patientGender: patient?.genderLabel,
+                      count: prescriptions.length,
                     ),
                   ),
                 ),
-              ],
-            ),
+            ],
           ),
         ),
       ),
