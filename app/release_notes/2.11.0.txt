@@ -1,0 +1,3 @@
+The Health tab is new: your blood pressure, sugar and weight with trends and a logging streak, a health profile with your BMI, and a story you can filter
+Your numbers page shows the last 7, 30 or 90 days with your average, lowest and highest, and you can log a reading in one tap
+Doctors can open the prescribing panel full screen during a call with the patient in a small window, and the medicine shop has a cleaner, consistent look
