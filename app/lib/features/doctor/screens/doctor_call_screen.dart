@@ -443,7 +443,20 @@ class _DoctorCallScreenState extends ConsumerState<DoctorCallScreen>
             child: Scaffold(
               backgroundColor: AppColors.ink,
               body: CallStage(
-                initiallyOpen: true,
+                // Opens over the whole screen, the patient floating in a
+                // small window, so prescribing has room.
+                miniVideo: (context) => CallRoomBuilder(
+                  room: room,
+                  builder: (context, room) => CallMiniWindow(
+                    name: patientName,
+                    video: room?.otherVideoView(),
+                    cameraOff: room?.otherCameraOff ?? false,
+                    speaking: room?.otherSpeaking ?? false,
+                    startedAt: consultation.startedAt,
+                    muted: mine?.muted ?? false,
+                    onToggleMute: mine == null ? null : _calls.toggleMute,
+                  ),
+                ),
                 panelTitle: draft.isEmpty
                     ? 'Patient, prescribing & notes'
                     : 'Prescribing · ${draft.length} not sent',

@@ -46,6 +46,7 @@ import 'package:godoctor_app/features/patient/screens/order_history_screen.dart'
 import 'support/fakes.dart';
 import 'package:godoctor_app/features/doctor/widgets/prescribing.dart';
 import 'package:godoctor_app/features/call/active_call.dart';
+import 'package:godoctor_app/features/call/call_stage.dart';
 
 const _uid = 'user-1';
 final _now = DateTime.now();
@@ -573,6 +574,12 @@ Future<void> _settle(WidgetTester tester) async {
   }
 }
 
+/// The doctor's call starts on the video: open the work panel.
+Future<void> _openPanel(WidgetTester tester) async {
+  await tester.tap(find.text('Patient, prescribing & notes'));
+  await _settle(tester);
+}
+
 void callTests() {
   // Unsent prescriptions are kept per consultation (they survive leaving
   // the call); start each test with none.
@@ -585,6 +592,7 @@ void callTests() {
       const DoctorCallScreen(consultationId: 'c1'),
       size: const Size(412, 915),
     );
+    await _openPanel(tester);
 
     await tester.tap(find.text('Medicines'));
     await _settle(tester);
@@ -624,7 +632,7 @@ void callTests() {
         .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
         .removeCurrentSnackBar();
     await tester.pump();
-    // The panel under the call is half the screen: scroll to the button.
+    // Scroll to the button if it is out of sight.
     await tester.scrollUntilVisible(
       find.text('Send to Amina Hassan'),
       200,
@@ -658,6 +666,7 @@ void callTests() {
       const DoctorCallScreen(consultationId: 'c1'),
       size: const Size(412, 915),
     );
+    await _openPanel(tester);
     await tester.tap(find.text('Medicines'));
     await _settle(tester);
     expect(find.text('Your usual'), findsOneWidget);
@@ -688,6 +697,12 @@ void callTests() {
       const DoctorCallScreen(consultationId: 'c1'),
       size: const Size(412, 915),
     );
+    await _openPanel(tester);
+    // Writing a long note, tuck the patient's window against the side.
+    await tester.drag(find.byType(CallMiniWindow), const Offset(-120, 0));
+    await _settle(tester);
+    expect(find.byType(CallMiniWindow), findsNothing);
+    expect(find.byTooltip('Show the video window'), findsOneWidget);
     // Four tabs scroll on a phone.
     await tester.ensureVisible(find.text('Summary'));
     await tester.pump();
@@ -736,7 +751,7 @@ void callTests() {
     await tester.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('doctor drags the panel down for full-screen video, and up', (
+  testWidgets('the panel fills the screen with the patient floating', (
     tester,
   ) async {
     await _render(
@@ -744,19 +759,40 @@ void callTests() {
       const DoctorCallScreen(consultationId: 'c1'),
       size: const Size(412, 915),
     );
-    // The work panel starts open under the video.
-    expect(find.text('Medicines'), findsOneWidget);
-    expect(find.byTooltip('Full screen'), findsOneWidget);
-    await tester.tap(find.byTooltip('Full screen'));
-    await _settle(tester);
+    // The call starts on the video, the work waiting under it.
     expect(find.byTooltip('Prescription & details'), findsOneWidget);
-    // Drag the handle back up.
+    expect(find.byType(CallMiniWindow), findsNothing);
+
+    // Opened, the panel fills the screen; the patient floats in a corner.
+    await _openPanel(tester);
+    expect(find.byType(CallMiniWindow), findsOneWidget);
+    expect(find.byTooltip('Show the video'), findsOneWidget);
+    expect(find.byTooltip('Prescription & details'), findsNothing);
+
+    // Dragged across, the window settles in the nearest corner.
+    final before = tester.getTopLeft(find.byType(CallMiniWindow));
+    await tester.drag(find.byType(CallMiniWindow), const Offset(250, -300));
+    await _settle(tester);
+    final after = tester.getTopLeft(find.byType(CallMiniWindow));
+    expect(after.dx, greaterThan(before.dx));
+    expect(after.dy, lessThan(before.dy));
+
+    // Tapped, it brings the video back.
+    await tester.tap(find.byType(CallMiniWindow));
+    await _settle(tester);
+    expect(find.byType(CallMiniWindow), findsNothing);
+    expect(find.byTooltip('Prescription & details'), findsOneWidget);
+
+    // Dragged part way up, the handle stops at half and half.
     await tester.drag(
       find.text('Patient, prescribing & notes'),
-      const Offset(0, -500),
+      const Offset(0, -400),
     );
     await _settle(tester);
     expect(find.byTooltip('Full screen'), findsOneWidget);
+    await tester.tap(find.byTooltip('Panel full screen'));
+    await _settle(tester);
+    expect(find.byType(CallMiniWindow), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox());
