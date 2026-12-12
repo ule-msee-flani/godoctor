@@ -8,21 +8,11 @@ import '../../../core/utils/format.dart';
 import '../../../core/widgets/loading_view.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../data/models/prescription.dart';
-import '../../../data/providers/auth_providers.dart';
-import '../../../data/providers/repository_providers.dart';
+import '../../../data/providers/prescription_providers.dart';
 import '../../medications/dose_reminder_sheet.dart';
 import '../../../data/repositories/repository_errors.dart';
 import '../../../services/live_updates.dart';
 import '../visits/visit_widgets.dart' show MonthHeader, groupByMonth;
-
-final _patientPrescriptionsProvider = FutureProvider<List<Prescription>>((
-  ref,
-) async {
-  final userId = ref.watch(currentUserIdProvider);
-  ref.watch(liveTick(LiveTable.prescriptions));
-  if (userId == null) return [];
-  return ref.watch(prescriptionRepositoryProvider).fetchForPatient(userId);
-});
 
 class PrescriptionsScreen extends StatelessWidget {
   const PrescriptionsScreen({super.key});
@@ -41,7 +31,7 @@ class PrescriptionsList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final prescriptions = ref.watch(_patientPrescriptionsProvider);
+    final prescriptions = ref.watch(patientPrescriptionsProvider);
     final upload = OutlinedButton.icon(
       icon: const Icon(LucideIcons.upload, size: 18),
       label: const Text('Upload an external prescription'),
@@ -49,7 +39,7 @@ class PrescriptionsList extends ConsumerWidget {
     );
 
     return LiveRefresh(
-      onRefresh: () => ref.refresh(_patientPrescriptionsProvider.future),
+      onRefresh: () => ref.refresh(patientPrescriptionsProvider.future),
       child: prescriptions.when(
         loading: () => const SkeletonList(),
         error: (e, _) =>

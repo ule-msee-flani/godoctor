@@ -53,6 +53,7 @@ import '../../features/patient/screens/chemist_select_screen.dart';
 import '../../features/patient/screens/consultation_history_screen.dart';
 import '../../features/patient/screens/consultation_waiting_screen.dart';
 import '../../features/patient/screens/intake_form_screen.dart';
+import '../../features/patient/screens/medicine_detail_screen.dart';
 import '../../features/patient/screens/medicine_search_screen.dart';
 import '../../features/patient/screens/order_history_screen.dart';
 import '../../features/patient/screens/order_tracking_screen.dart';
@@ -368,6 +369,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         pageBuilder: (_, state) => _quiet(state, const MedicineSearchScreen()),
       ),
       GoRoute(
+        path: '/patient/medicine/:id',
+        builder: (context, state) => MedicineDetailScreen(
+          drugId: state.pathParameters['id']!,
+          drug: state.extra is Drug ? state.extra as Drug : null,
+        ),
+      ),
+      GoRoute(
         path: '/patient/chemist-select/:drugId',
         pageBuilder: (context, state) => _quiet(
           state,
@@ -594,18 +602,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   );
 });
 
-/// Galleries and lists show their own skeleton while loading, so they open
-/// with a quick fade instead of the heartbeat used everywhere else.
-Page<void> _quiet(GoRouterState state, Widget child) => CustomTransitionPage(
-  key: state.pageKey,
-  child: child,
-  transitionDuration: const Duration(milliseconds: 240),
-  reverseTransitionDuration: const Duration(milliseconds: 200),
-  transitionsBuilder: (context, animation, _, child) => FadeTransition(
-    opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
-    child: child,
-  ),
-);
+/// Galleries and lists show their own skeleton while loading. They move
+/// like every other screen (the theme's CalmPageTransitionsBuilder), so the
+/// screen behind eases aside the same way whichever page opens.
+Page<void> _quiet(GoRouterState state, Widget child) =>
+    MaterialPage<void>(key: state.pageKey, child: child);
 
 /// One admin console page (no transition: the sidebar stays put).
 GoRoute _admin(String path, Widget Function(GoRouterState) page) => GoRoute(

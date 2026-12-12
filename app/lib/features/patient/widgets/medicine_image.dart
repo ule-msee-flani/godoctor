@@ -7,6 +7,10 @@ import '../../../data/models/drug.dart';
 import '../../../data/models/medicine_category.dart';
 import '../../../data/providers/repository_providers.dart';
 
+/// Hero tag for a medicine's picture, so it flies from the shop into the
+/// medicine's own page.
+String medicineHeroTag(String drugId) => 'medicine-picture-$drugId';
+
 /// Tint used for a category's shelf, thumbnails and placeholder art.
 extension MedicineCategoryStyle on MedicineCategory {
   Color get soft => switch (this) {

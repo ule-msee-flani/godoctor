@@ -8,18 +8,12 @@ import '../../../core/utils/format.dart';
 import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/loading_view.dart';
 import '../../../core/widgets/skeleton.dart';
-import '../../../data/models/drug.dart';
 import '../../../data/providers/repository_providers.dart';
 import '../../../data/repositories/repository_errors.dart';
 import '../../../services/chemist_matching.dart';
 import '../../location/match_location_bar.dart';
+import '../../medicine/shop_stock.dart';
 import '../../../services/live_updates.dart';
-
-final _stockForDrugProvider = FutureProvider.autoDispose
-    .family<List<ChemistInventoryItem>, String>(
-      (ref, drugId) =>
-          ref.watch(drugRepositoryProvider).findStockForDrug(drugId),
-    );
 
 /// Chemists that have the medicine, most convenient first (near the
 /// patient, then price). Where "near" is measured from is picked
@@ -46,7 +40,7 @@ class _ChemistSelectScreenState extends ConsumerState<ChemistSelectScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
-    final stockAsync = ref.watch(_stockForDrugProvider(widget.drugId));
+    final stockAsync = ref.watch(drugStockProvider(widget.drugId));
     final at = ref.watch(matchingLocationProvider);
 
     return Scaffold(
@@ -56,7 +50,7 @@ class _ChemistSelectScreenState extends ConsumerState<ChemistSelectScreen> {
           loading: () => const SkeletonList(),
           error: (e, _) => ErrorView(
             message: friendlyError(e),
-            onRetry: () => ref.invalidate(_stockForDrugProvider(widget.drugId)),
+            onRetry: () => ref.invalidate(drugStockProvider(widget.drugId)),
           ),
           data: (items) {
             if (items.isEmpty) {
@@ -80,7 +74,7 @@ class _ChemistSelectScreenState extends ConsumerState<ChemistSelectScreen> {
 
             return LiveRefresh(
               onRefresh: () =>
-                  ref.refresh(_stockForDrugProvider(widget.drugId).future),
+                  ref.refresh(drugStockProvider(widget.drugId).future),
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                 children: [

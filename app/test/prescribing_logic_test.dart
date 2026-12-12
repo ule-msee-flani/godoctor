@@ -1,16 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:godoctor_app/data/models/drug.dart';
-import 'package:godoctor_app/features/doctor/widgets/prescribing.dart';
+import 'package:godoctor_app/features/medicine/medicine_gallery.dart';
 import 'package:godoctor_app/features/doctor/widgets/sig.dart';
 
-Drug _drug(String name, {List<String> brands = const [], String? form}) =>
-    Drug(
-      id: name,
-      genericName: name,
-      brandNames: brands,
-      form: form,
-      requiresPrescription: false,
-    );
+Drug _drug(String name, {List<String> brands = const [], String? form}) => Drug(
+  id: name,
+  genericName: name,
+  brandNames: brands,
+  form: form,
+  requiresPrescription: false,
+);
 
 void main() {
   group('dose builder', () {
@@ -96,10 +95,7 @@ void main() {
         allergyWarning('Penicillin (rash)', drug: _drug('Amoxicillin')),
         contains('penicillin'),
       );
-      expect(
-        allergyWarning('ibuprofen', drug: _drug('Ibuprofen')),
-        isNotNull,
-      );
+      expect(allergyWarning('ibuprofen', drug: _drug('Ibuprofen')), isNotNull);
       expect(
         allergyWarning('sulfa drugs', drug: _drug('Co-trimoxazole')),
         isNotNull,
@@ -121,7 +117,10 @@ void main() {
     });
 
     test('checks a medicine typed by name too', () {
-      expect(allergyWarning('penicillin', name: 'Ampicillin 500 mg'), isNotNull);
+      expect(
+        allergyWarning('penicillin', name: 'Ampicillin 500 mg'),
+        isNotNull,
+      );
     });
   });
 

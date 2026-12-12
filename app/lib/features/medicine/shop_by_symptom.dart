@@ -1,26 +1,39 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/motion.dart';
 import '../../data/models/drug.dart';
 
 /// A shelf of over-the-counter medicines for one everyday problem.
 class SymptomShelf {
-  const SymptomShelf(this.label, this.emoji, this.keywords);
+  const SymptomShelf(this.label, this.icon, this.color, this.keywords);
 
   final String label;
-  final String emoji;
+  final IconData icon;
+
+  /// The shelf's own colour (its tile, and the filter when it's on).
+  final Color color;
 
   /// Medicine names (or parts of them) that belong on this shelf.
   final List<String> keywords;
+
+  /// A pale wash of [color] for the tile behind the icon.
+  Color get soft => Color.lerp(color, Colors.white, 0.86)!;
 }
 
 const kSymptomShelves = <SymptomShelf>[
-  SymptomShelf('Headache', '🤕', ['paracetamol', 'ibuprofen', 'aspirin']),
-  SymptomShelf('Fever', '🤒', ['paracetamol', 'ibuprofen']),
-  SymptomShelf('Cold & flu', '🤧', [
+  SymptomShelf('Headache', LucideIcons.brain, Color(0xFF7B5CE6), [
+    'paracetamol',
+    'ibuprofen',
+    'aspirin',
+  ]),
+  SymptomShelf('Fever', LucideIcons.thermometer, Color(0xFFE0433D), [
+    'paracetamol',
+    'ibuprofen',
+  ]),
+  SymptomShelf('Cold & flu', LucideIcons.snowflake, Color(0xFF1B63F2), [
     'cetirizine',
     'chlorpheniramine',
     'loratadine',
@@ -29,38 +42,53 @@ const kSymptomShelves = <SymptomShelf>[
     'vitamin c',
     'paracetamol',
   ]),
-  SymptomShelf('Cough', '😷', ['dextromethorphan', 'cough']),
-  SymptomShelf('Heartburn', '🔥', [
+  SymptomShelf('Cough', LucideIcons.wind, Color(0xFF0EA5A8), [
+    'dextromethorphan',
+    'cough',
+  ]),
+  SymptomShelf('Heartburn', LucideIcons.flame, Color(0xFFE9804C), [
     'magnesium trisilicate',
     'calcium carbonate',
     'omeprazole',
     'ranitidine',
     'antacid',
   ]),
-  SymptomShelf('Allergy', '🌼', [
+  SymptomShelf('Allergy', LucideIcons.flower2, Color(0xFFD9467F), [
     'cetirizine',
     'loratadine',
     'chlorpheniramine',
   ]),
-  SymptomShelf('Diarrhoea', '💧', ['oral rehydration', 'zinc', 'loperamide']),
-  SymptomShelf('Constipation', '🌿', ['bisacodyl', 'lactulose']),
-  SymptomShelf('Aches & pain', '💪', [
+  SymptomShelf('Diarrhoea', LucideIcons.droplets, Color(0xFF1C8FD6), [
+    'oral rehydration',
+    'zinc',
+    'loperamide',
+  ]),
+  SymptomShelf('Constipation', LucideIcons.leaf, Color(0xFF17A673), [
+    'bisacodyl',
+    'lactulose',
+  ]),
+  SymptomShelf('Aches & pain', LucideIcons.bone, Color(0xFFD9861A), [
     'ibuprofen',
     'diclofenac',
     'paracetamol',
     'aspirin',
   ]),
-  SymptomShelf('Skin & itch', '🧴', [
+  SymptomShelf('Skin & itch', LucideIcons.hand, Color(0xFF12A58A), [
     'hydrocortisone',
     'clotrimazole',
     'permethrin',
     'benzyl benzoate',
     'calamine',
   ]),
-  SymptomShelf('Nausea', '🤢', ['metoclopramide']),
-  SymptomShelf('Eyes', '👁️', ['eye']),
-  SymptomShelf('Worms', '🪱', ['albendazole', 'mebendazole']),
-  SymptomShelf('Vitamins', '💊', [
+  SymptomShelf('Nausea', LucideIcons.waves, Color(0xFF5B6CF0), [
+    'metoclopramide',
+  ]),
+  SymptomShelf('Eyes', LucideIcons.eye, Color(0xFF0E8FA8), ['eye']),
+  SymptomShelf('Worms', LucideIcons.worm, Color(0xFF9A6B3F), [
+    'albendazole',
+    'mebendazole',
+  ]),
+  SymptomShelf('Vitamins', LucideIcons.citrus, Color(0xFFEA9A0B), [
     'vitamin',
     'multivitamin',
     'ferrous',
@@ -83,201 +111,118 @@ List<Drug> drugsForShelf(List<Drug> all, SymptomShelf shelf) => [
       d,
 ];
 
-/// Order Medicine's header: pharmacies near you, upload a prescription,
-/// and shop by symptom.
-class ShopHeader extends StatelessWidget {
-  const ShopHeader({super.key, required this.shelf, required this.onShelf});
+/// Shop by need: every shelf as a tile, two rows that scroll sideways.
+/// Tapping a shelf turns it on (and off again).
+class NeedGrid extends StatelessWidget {
+  const NeedGrid({super.key, required this.selected, required this.onShelf});
 
-  final SymptomShelf? shelf;
+  final SymptomShelf? selected;
   final ValueChanged<SymptomShelf?> onShelf;
+
+  static const _tileWidth = 80.0;
+  static const _tileHeight = 92.0;
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-          child: Row(
-            children: [
-              Expanded(
-                child: _Tile(
-                  gradient: AppColors.skyGradient,
-                  icon: LucideIcons.store,
-                  color: AppColors.primary,
-                  title: 'Pharmacies',
-                  subtitle: 'Near you',
-                  onTap: () => context.push('/patient/pharmacies'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _Tile(
-                  gradient: AppColors.lavenderGradient,
-                  icon: LucideIcons.fileUp,
-                  color: AppColors.lavender,
-                  title: 'Prescription',
-                  subtitle: 'Upload & order',
-                  onTap: () => context.push('/patient/prescriptions/upload'),
-                ),
-              ),
-            ],
-          ),
+    return SizedBox(
+      height: _tileHeight * 2 + 10,
+      child: GridView.builder(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          mainAxisSpacing: 6,
+          crossAxisSpacing: 10,
+          mainAxisExtent: _tileWidth,
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 12, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  shelf == null
-                      ? 'Shop by symptom'
-                      : 'For ${shelf!.label.toLowerCase()}',
-                  style: text.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              if (shelf != null)
-                TextButton.icon(
-                  onPressed: () => onShelf(null),
-                  icon: const Icon(LucideIcons.x, size: 16),
-                  label: const Text('Show all'),
-                ),
-            ],
-          ),
-        ),
-        SizedBox(
-          height: 92,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: kSymptomShelves.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 8),
-            itemBuilder: (context, i) {
-              final s = kSymptomShelves[i];
-              final on = shelf == s;
-              return Semantics(
-                button: true,
-                selected: on,
-                label: s.label,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  width: 78,
-                  decoration: BoxDecoration(
-                    color: on ? AppColors.primary : AppColors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: on ? AppColors.primary : AppColors.border,
-                    ),
-                  ),
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(20),
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        onShelf(on ? null : s);
-                      },
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(s.emoji, style: const TextStyle(fontSize: 28)),
-                          const SizedBox(height: 4),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            child: Text(
-                              s.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: text.labelSmall?.copyWith(
-                                color: on ? Colors.white : AppColors.ink,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              );
+        itemCount: kSymptomShelves.length,
+        itemBuilder: (context, i) {
+          final s = kSymptomShelves[i];
+          final on = selected == s;
+          return _NeedTile(
+            shelf: s,
+            selected: on,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              onShelf(on ? null : s);
             },
-          ),
-        ),
-        const SizedBox(height: 4),
-      ],
+          );
+        },
+      ),
     );
   }
 }
 
-class _Tile extends StatelessWidget {
-  const _Tile({
-    required this.gradient,
-    required this.icon,
-    required this.color,
-    required this.title,
-    required this.subtitle,
+class _NeedTile extends StatelessWidget {
+  const _NeedTile({
+    required this.shelf,
+    required this.selected,
     required this.onTap,
   });
 
-  final Gradient gradient;
-  final IconData icon;
-  final Color color;
-  final String title;
-  final String subtitle;
+  final SymptomShelf shelf;
+  final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    return Material(
-      borderRadius: BorderRadius.circular(20),
-      clipBehavior: Clip.antiAlias,
-      child: Ink(
-        decoration: BoxDecoration(gradient: gradient),
+    const curve = Curves.easeOutBack;
+    const time = Duration(milliseconds: 260);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: shelf.label,
+      excludeSemantics: true,
+      child: Pressable(
+        scale: 0.94,
         child: InkWell(
+          borderRadius: BorderRadius.circular(18),
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(
-              children: [
-                Container(
-                  width: 38,
-                  height: 38,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              AnimatedScale(
+                scale: selected ? 1.08 : 1,
+                duration: time,
+                curve: curve,
+                child: AnimatedContainer(
+                  duration: time,
+                  curve: Curves.easeOut,
+                  width: 54,
+                  height: 54,
                   decoration: BoxDecoration(
-                    color: AppColors.white,
-                    borderRadius: BorderRadius.circular(12),
+                    color: selected ? shelf.color : shelf.soft,
+                    borderRadius: BorderRadius.circular(18),
+                    boxShadow: selected
+                        ? [
+                            BoxShadow(
+                              color: shelf.color.withValues(alpha: 0.35),
+                              blurRadius: 14,
+                              offset: const Offset(0, 6),
+                            ),
+                          ]
+                        : const [],
                   ),
-                  child: Icon(icon, size: 19, color: color),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: text.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: text.labelSmall?.copyWith(
-                          color: AppColors.inkSoft,
-                        ),
-                      ),
-                    ],
+                  child: Icon(
+                    shelf.icon,
+                    size: 24,
+                    color: selected ? Colors.white : shelf.color,
                   ),
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 7),
+              Text(
+                shelf.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: text.labelSmall?.copyWith(
+                  color: selected ? shelf.color : AppColors.ink,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                ),
+              ),
+            ],
           ),
         ),
       ),

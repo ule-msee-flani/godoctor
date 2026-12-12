@@ -30,6 +30,33 @@ List<Drug> filterMedicines(List<Drug> drugs, String query) {
       .toList();
 }
 
+/// Medicines matching [query] (generic or brand name), best first: names
+/// that start with it, then words that start with it, then the rest; A to
+/// Z within each. Pure, for tests.
+List<Drug> rankMedicines(List<Drug> drugs, String query) {
+  final q = query.trim().toLowerCase();
+  int rank(Drug d) {
+    final names = [d.genericName, ...d.brandNames].map((n) => n.toLowerCase());
+    if (names.any((n) => n.startsWith(q))) return 0;
+    if (names.any(
+      (n) => n.split(RegExp(r'[\s\-(]+')).any((w) => w.startsWith(q)),
+    )) {
+      return 1;
+    }
+    return 2;
+  }
+
+  final matches = q.isEmpty ? List.of(drugs) : filterMedicines(drugs, q);
+  matches.sort((a, b) {
+    if (q.isNotEmpty) {
+      final r = rank(a).compareTo(rank(b));
+      if (r != 0) return r;
+    }
+    return a.genericName.toLowerCase().compareTo(b.genericName.toLowerCase());
+  });
+  return matches;
+}
+
 /// Builds the action row at the bottom of the showcase for the featured
 /// medicine -- "Find chemists" for patients, "Prescribe" for doctors,
 /// "Add to my stock" for chemists.

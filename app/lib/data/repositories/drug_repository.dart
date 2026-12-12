@@ -127,6 +127,27 @@ class DrugRepository {
     return rows.map((r) => ChemistInventoryItem.fromMap(r)).toList();
   }
 
+  /// Every in-stock line at verified chemists, light (no joins beyond the
+  /// check that the chemist is verified): enough to show "From KES 120 · 2
+  /// chemists" on each medicine in the shop.
+  Future<List<({String drugId, String chemistId, double price})>>
+  inStockSummary({int limit = 2000}) async {
+    final rows = await _client
+        .from('chemist_inventory')
+        .select('drug_id, chemist_id, price, chemist_profiles!inner(verified)')
+        .eq('chemist_profiles.verified', true)
+        .gt('quantity', 0)
+        .limit(limit);
+    return [
+      for (final r in rows)
+        (
+          drugId: r['drug_id'] as String,
+          chemistId: r['chemist_id'] as String,
+          price: (r['price'] as num?)?.toDouble() ?? 0,
+        ),
+    ];
+  }
+
   /// What a pharmacy has in stock, for its public page (with its name, so
   /// "Buy" can go straight to checkout).
   Future<List<ChemistInventoryItem>> publicStock(
