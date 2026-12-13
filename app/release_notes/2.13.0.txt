@@ -1,0 +1,3 @@
+Tap a doctor and their photo glides into their page, which now shows straight away while the details load
+When you book, a clear "You're booked" screen confirms the doctor, day and time before opening your appointment
+Times fade in smoothly when you pick another day, so the page no longer jumps
