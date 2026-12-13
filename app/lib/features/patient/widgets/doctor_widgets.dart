@@ -8,6 +8,7 @@ import '../../../core/utils/format.dart';
 import '../../../data/models/public_doctor.dart';
 import '../../../data/providers/repository_providers.dart';
 import 'package:intl/intl.dart';
+import '../../../core/widgets/icon_plate.dart';
 
 /// Doctor photo with an initials fallback (no photo set, or it failed to load).
 class DoctorAvatar extends ConsumerWidget {
@@ -35,7 +36,7 @@ class DoctorAvatar extends ConsumerWidget {
     final initials = Text(
       initialsOf(name),
       style: TextStyle(
-        color: AppColors.primary,
+        color: iconBoxInk,
         fontWeight: FontWeight.w700,
         fontSize: radius * 0.7,
       ),
@@ -45,15 +46,22 @@ class DoctorAvatar extends ConsumerWidget {
             width: radius * 2,
             height: radius * 2,
             decoration: BoxDecoration(
-              gradient: AppColors.skyGradient,
+              color: iconBoxFill,
+              border: Border.all(color: iconBoxEdge),
               borderRadius: BorderRadius.circular(radius * 0.45),
             ),
             alignment: Alignment.center,
             child: initials,
           )
-        : CircleAvatar(
-            radius: radius,
-            backgroundColor: AppColors.primarySoft,
+        : Container(
+            width: radius * 2,
+            height: radius * 2,
+            decoration: BoxDecoration(
+              color: iconBoxFill,
+              shape: BoxShape.circle,
+              border: Border.all(color: iconBoxEdge),
+            ),
+            alignment: Alignment.center,
             child: initials,
           );
 

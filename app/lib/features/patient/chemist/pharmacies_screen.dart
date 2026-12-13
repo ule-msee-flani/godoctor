@@ -16,6 +16,7 @@ import '../../../services/live_updates.dart';
 import '../../location/match_location_bar.dart';
 import '../../../services/pharmacy_hours.dart';
 import 'pharmacy_map.dart';
+import '../../../core/widgets/icon_plate.dart';
 
 /// Every verified pharmacy.
 final publicChemistsProvider = FutureProvider.autoDispose<List<PublicChemist>>(
@@ -249,11 +250,11 @@ class PharmacyCard extends ConsumerWidget {
                     child: Container(
                       width: 72,
                       height: 72,
-                      color: AppColors.primarySoft,
+                      color: iconBoxFill,
                       child: photo == null
                           ? const Icon(
                               LucideIcons.store,
-                              color: AppColors.primary,
+                              color: iconBoxInk,
                               size: 28,
                             )
                           : Image.network(
@@ -261,7 +262,7 @@ class PharmacyCard extends ConsumerWidget {
                               fit: BoxFit.cover,
                               errorBuilder: (_, _, _) => const Icon(
                                 LucideIcons.store,
-                                color: AppColors.primary,
+                                color: iconBoxInk,
                                 size: 28,
                               ),
                             ),
@@ -427,13 +428,14 @@ class PharmaciesBanner extends StatelessWidget {
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
-                  color: AppColors.white,
+                  color: iconBoxFill,
+                  border: Border.fromBorderSide(BorderSide(color: iconBoxEdge)),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: const Icon(
                   LucideIcons.store,
                   size: 19,
-                  color: AppColors.primary,
+                  color: iconBoxInk,
                 ),
               ),
               const SizedBox(width: 12),

@@ -15,6 +15,7 @@ import '../../../data/providers/repository_providers.dart';
 import '../../../data/repositories/repository_errors.dart';
 import '../../../services/live_updates.dart';
 import '../visits/visit_widgets.dart' show MonthHeader, groupByMonth;
+import '../../../core/widgets/icon_plate.dart';
 
 final _ordersProvider = FutureProvider<List<model.Order>>((ref) async {
   final userId = ref.watch(currentUserIdProvider);
@@ -167,10 +168,17 @@ class _OrderCard extends StatelessWidget {
                   width: 44,
                   height: 44,
                   decoration: BoxDecoration(
-                    color: bg,
+                    color: iconBoxFill,
+                    border: Border.fromBorderSide(
+                      BorderSide(color: iconBoxEdge),
+                    ),
                     borderRadius: BorderRadius.circular(13),
                   ),
-                  child: Icon(LucideIcons.shoppingBag, color: fg, size: 20),
+                  child: Icon(
+                    LucideIcons.shoppingBag,
+                    color: iconBoxInk,
+                    size: 20,
+                  ),
                 ),
                 const SizedBox(width: 14),
                 Expanded(

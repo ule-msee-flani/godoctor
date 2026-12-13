@@ -18,6 +18,7 @@ import '../payments/mpesa_checkout.dart';
 import '../location/match_location_bar.dart';
 import '../../services/chemist_matching.dart';
 import 'chemist_match.dart';
+import '../../core/widgets/icon_plate.dart';
 
 final _prescriptionProvider = FutureProvider.autoDispose
     .family<Prescription?, String>(
@@ -526,10 +527,11 @@ class _NextStep extends StatelessWidget {
                 width: 96,
                 height: 96,
                 decoration: const BoxDecoration(
-                  color: AppColors.primarySoft,
+                  color: iconBoxFill,
+                  border: Border.fromBorderSide(BorderSide(color: iconBoxEdge)),
                   shape: BoxShape.circle,
                 ),
-                child: Icon(icon, size: 40, color: AppColors.primary),
+                child: Icon(icon, size: 40, color: iconBoxInk),
               ),
             ),
             const SizedBox(height: 20),

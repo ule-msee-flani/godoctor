@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../services/geocoding.dart';
+import '../../core/widgets/icon_plate.dart';
 
 /// Kenya's 47 counties, for "where do you practise".
 const kCounties = [
@@ -619,14 +620,10 @@ class PhotoAnswer extends StatelessWidget {
           children: [
             CircleAvatar(
               radius: 58,
-              backgroundColor: AppColors.primarySoft,
+              backgroundColor: iconBoxFill,
               backgroundImage: preview,
               child: preview == null
-                  ? const Icon(
-                      LucideIcons.camera,
-                      size: 32,
-                      color: AppColors.primary,
-                    )
+                  ? const Icon(LucideIcons.camera, size: 32, color: iconBoxInk)
                   : null,
             ),
             Positioned(

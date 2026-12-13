@@ -13,6 +13,7 @@ import '../../medications/dose_reminder_sheet.dart';
 import '../../../data/repositories/repository_errors.dart';
 import '../../../services/live_updates.dart';
 import '../visits/visit_widgets.dart' show MonthHeader, groupByMonth;
+import '../../../core/widgets/icon_plate.dart';
 
 class PrescriptionsScreen extends StatelessWidget {
   const PrescriptionsScreen({super.key});
@@ -119,18 +120,18 @@ class _PrescriptionCard extends StatelessWidget {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: isExternal
-                          ? AppColors.warningSoft
-                          : AppColors.successSoft,
+                      color: iconBoxFill,
+                      border: Border.fromBorderSide(
+                        BorderSide(color: iconBoxEdge),
+                      ),
+
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Center(
                       child: Icon(
                         isExternal ? LucideIcons.image : LucideIcons.badgeCheck,
                         size: 20,
-                        color: isExternal
-                            ? AppColors.warning
-                            : AppColors.success,
+                        color: iconBoxInk,
                       ),
                     ),
                   ),

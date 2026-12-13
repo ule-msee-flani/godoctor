@@ -8,6 +8,7 @@ import '../../data/providers/repository_providers.dart';
 import '../../services/live_updates.dart';
 import '../theme/app_colors.dart';
 import 'motion.dart';
+import 'icon_plate.dart';
 
 /// Shown to doctors and pharmacies after they submit their registration,
 /// until an admin approves it (a manual check with the regulator). They
@@ -65,13 +66,16 @@ class PendingVerificationView extends ConsumerWidget {
                     width: 104,
                     height: 104,
                     decoration: const BoxDecoration(
-                      color: AppColors.warningSoft,
+                      color: iconBoxFill,
+                      border: Border.fromBorderSide(
+                        BorderSide(color: iconBoxEdge),
+                      ),
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(
                       LucideIcons.hourglass,
                       size: 46,
-                      color: AppColors.warning,
+                      color: iconBoxInk,
                     ),
                   ),
                 ),

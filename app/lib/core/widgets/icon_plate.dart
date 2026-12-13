@@ -75,15 +75,19 @@ class CrossPatternPainter extends CustomPainter {
       old.radius != radius;
 }
 
-/// The plate colours: pale brand blue at rest, deep brand blue when chosen.
-const _plateTop = AppColors.primarySofter;
-const _plateBottom = AppColors.primarySoft;
-const _plateEdge = Color(0xFFD9E4FB);
+/// The icon box's colours: the page's own background with a hairline edge
+/// and near-black ink, so an icon reads as a shape rather than a blob of
+/// tint.
+const iconBoxFill = AppColors.primarySofter;
+const iconBoxEdge = AppColors.border;
+const iconBoxInk = AppColors.ink;
 
-/// An icon on a quiet, patterned plate: the one way icons for medicines,
-/// shelves and shop actions are shown. Deep blue ink on a pale blue plate,
-/// or white on brand blue when [selected]; it moves between the two
-/// smoothly.
+/// An icon in a box: the one way icon boxes are drawn across the app.
+/// Near-black ink on the page's own background colour with a hairline edge,
+/// or white on ink when [selected]; it moves between the two smoothly.
+///
+/// [color] changes only the icon, and only for the few that must stand out
+/// (an emergency or a danger warning); everything else stays ink.
 class IconPlate extends StatelessWidget {
   const IconPlate({
     super.key,
@@ -93,6 +97,8 @@ class IconPlate extends StatelessWidget {
     this.radius,
     this.selected = false,
     this.shadow = true,
+    this.color,
+    this.circle = false,
   });
 
   final IconData icon;
@@ -101,8 +107,14 @@ class IconPlate extends StatelessWidget {
   final double? radius;
   final bool selected;
 
-  /// A soft lift under the plate when it is selected.
+  /// A soft lift under the box when it is selected.
   final bool shadow;
+
+  /// The icon's colour when it must stand out; ink otherwise.
+  final Color? color;
+
+  /// A round box instead of a rounded square.
+  final bool circle;
 
   @override
   Widget build(BuildContext context) {
@@ -112,48 +124,27 @@ class IconPlate extends StatelessWidget {
       duration: const Duration(milliseconds: 240),
       curve: Curves.easeOut,
       builder: (context, t, _) {
-        final ink = Color.lerp(AppColors.primaryDark, AppColors.white, t)!;
+        final ink = Color.lerp(color ?? iconBoxInk, AppColors.white, t)!;
         return Container(
           width: size,
           height: size,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(r),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Color.lerp(_plateTop, AppColors.primary, t)!,
-                Color.lerp(_plateBottom, AppColors.primaryDark, t)!,
-              ],
-            ),
-            border: Border.all(
-              color: Color.lerp(_plateEdge, AppColors.primaryDark, t)!,
-            ),
+            shape: circle ? BoxShape.circle : BoxShape.rectangle,
+            borderRadius: circle ? null : BorderRadius.circular(r),
+            color: Color.lerp(iconBoxFill, iconBoxInk, t),
+            border: Border.all(color: Color.lerp(iconBoxEdge, iconBoxInk, t)!),
             boxShadow: shadow && t > 0
                 ? [
                     BoxShadow(
-                      color: AppColors.primary.withValues(alpha: 0.3 * t),
+                      color: iconBoxInk.withValues(alpha: 0.22 * t),
                       blurRadius: 14 * t,
                       offset: Offset(0, 6 * t),
                     ),
                   ]
                 : null,
           ),
-          child: CustomPaint(
-            painter: CrossPatternPainter(
-              color: Color.lerp(
-                AppColors.primary.withValues(alpha: 0.22),
-                AppColors.white.withValues(alpha: 0.3),
-                t,
-              )!,
-              spacing: size / 5.5,
-              arm: size < 44 ? 1.4 : 1.8,
-              radius: r,
-            ),
-            child: Center(
-              child: Icon(icon, size: iconSize ?? size * 0.44, color: ink),
-            ),
-          ),
+          alignment: Alignment.center,
+          child: Icon(icon, size: iconSize ?? size * 0.44, color: ink),
         );
       },
     );
@@ -196,8 +187,8 @@ class CrossPattern extends StatelessWidget {
   );
 }
 
-/// The picture shown for a medicine with no photo: its form's icon on a pale
-/// patterned plate.
+/// The picture shown for a medicine with no photo: its form's icon in ink
+/// on the page's own colour, with a faint pattern.
 class MedicinePlaceholder extends StatelessWidget {
   const MedicinePlaceholder({super.key, required this.icon, this.iconSize});
 
@@ -207,26 +198,21 @@ class MedicinePlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [_plateTop, _plateBottom],
-        ),
-      ),
+      decoration: const BoxDecoration(color: iconBoxFill),
       child: LayoutBuilder(
         builder: (context, box) {
           final side = box.biggest.shortestSide.isFinite
               ? box.biggest.shortestSide
               : 120.0;
           return CrossPattern(
+            color: AppColors.ink.withValues(alpha: 0.08),
             spacing: (side / 7).clamp(8, 18),
             arm: side < 60 ? 1.5 : 2.4,
             child: Center(
               child: Icon(
                 icon,
                 size: iconSize ?? side * 0.4,
-                color: AppColors.primaryDark,
+                color: iconBoxInk,
               ),
             ),
           );

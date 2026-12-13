@@ -11,6 +11,7 @@ import '../../../data/models/billing.dart';
 import '../../../data/providers/repository_providers.dart';
 import '../../../data/repositories/repository_errors.dart';
 import '../../../services/live_updates.dart';
+import '../../../core/widgets/icon_plate.dart';
 
 final paymentMethodsProvider = FutureProvider.autoDispose<List<PaymentMethod>>(
   (ref) => ref.watch(billingRepositoryProvider).methods(),
@@ -88,9 +89,11 @@ class BillingScreen extends ConsumerWidget {
                               width: 42,
                               height: 42,
                               decoration: BoxDecoration(
-                                color: m.isMpesa
-                                    ? AppColors.successSoft
-                                    : AppColors.primarySoft,
+                                color: iconBoxFill,
+                                border: Border.fromBorderSide(
+                                  BorderSide(color: iconBoxEdge),
+                                ),
+
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Icon(
@@ -98,9 +101,7 @@ class BillingScreen extends ConsumerWidget {
                                     ? LucideIcons.smartphone
                                     : LucideIcons.creditCard,
                                 size: 20,
-                                color: m.isMpesa
-                                    ? AppColors.success
-                                    : AppColors.primary,
+                                color: iconBoxInk,
                               ),
                             ),
                             title: Text(m.title),

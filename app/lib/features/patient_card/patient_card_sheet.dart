@@ -219,7 +219,7 @@ class _Fact extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 16, color: AppColors.primary),
+            Icon(icon, size: 16, color: AppColors.ink),
             const SizedBox(height: 6),
             Text(
               value,

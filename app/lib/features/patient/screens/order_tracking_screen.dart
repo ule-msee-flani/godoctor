@@ -14,6 +14,7 @@ import '../../../data/providers/repository_providers.dart';
 import '../../../data/repositories/repository_errors.dart';
 import '../../../services/live_updates.dart';
 import '../widgets/review_sheet.dart';
+import '../../../core/widgets/icon_plate.dart';
 
 /// One order, updated live as the pharmacy confirms and prepares it.
 final orderLiveProvider = StreamProvider.autoDispose
@@ -280,7 +281,7 @@ class _StatusHero extends StatelessWidget {
                 color: AppColors.white,
                 borderRadius: BorderRadius.circular(18),
               ),
-              child: Icon(icon, color: color, size: 26),
+              child: Icon(icon, color: iconBoxInk, size: 26),
             ),
           ),
           const SizedBox(width: 14),
@@ -499,13 +500,16 @@ class _ItemsCard extends StatelessWidget {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: AppColors.primarySoft,
+                      color: iconBoxFill,
+                      border: Border.fromBorderSide(
+                        BorderSide(color: iconBoxEdge),
+                      ),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Icon(
                       LucideIcons.store,
                       size: 20,
-                      color: AppColors.primary,
+                      color: iconBoxInk,
                     ),
                   ),
                   const SizedBox(width: 12),

@@ -14,6 +14,7 @@ import '../patient/home/mood_check_in.dart';
 import 'selfcare_content.dart';
 import '../patient/widgets/specialty_tiles.dart' show PageDashes;
 import 'stick_scene.dart';
+import '../../core/widgets/icon_plate.dart';
 
 const _page = Color(0xFFF4F4F8);
 const _featuredTopic = 'regulate-emotions';
@@ -277,7 +278,7 @@ class _TopicCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(topic.icon, size: 22, color: topic.color),
+                Icon(topic.icon, size: 22, color: AppColors.ink),
                 const SizedBox(height: 22),
                 Text(
                   topic.title,
@@ -411,10 +412,13 @@ class SelfCareTopicScreen extends ConsumerWidget {
                   width: 48,
                   height: 48,
                   decoration: const BoxDecoration(
-                    color: AppColors.white,
+                    color: iconBoxFill,
+                    border: Border.fromBorderSide(
+                      BorderSide(color: iconBoxEdge),
+                    ),
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(topic.icon, color: topic.color, size: 24),
+                  child: Icon(topic.icon, color: iconBoxInk, size: 24),
                 ),
                 const SizedBox(height: 14),
                 Text(
@@ -497,15 +501,15 @@ class _ItemTile extends StatelessWidget {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: done
-                        ? AppColors.successSoft
-                        : topic.color.withValues(alpha: 0.14),
+                    color: done ? iconBoxInk : iconBoxFill,
+                    border: Border.all(color: done ? iconBoxInk : iconBoxEdge),
+
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
                     done ? LucideIcons.check : topic.icon,
                     size: 18,
-                    color: done ? AppColors.success : topic.color,
+                    color: done ? Colors.white : iconBoxInk,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -1217,11 +1221,7 @@ class SelfCareSection extends ConsumerWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(
-                            t.icon,
-                            size: 20,
-                            color: lead ? AppColors.ink : t.color,
-                          ),
+                          Icon(t.icon, size: 20, color: AppColors.ink),
                           const Spacer(),
                           Text(
                             lead && suggested != null
@@ -1279,11 +1279,11 @@ class SelfCareSuggestionCard extends ConsumerWidget {
       padding: padding,
       child: Pressable(
         child: Material(
-          color: Color.alphaBlend(
-            topic.color.withValues(alpha: 0.16),
-            AppColors.white,
+          color: AppColors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+            side: const BorderSide(color: AppColors.border),
           ),
-          borderRadius: BorderRadius.circular(24),
           child: InkWell(
             borderRadius: BorderRadius.circular(24),
             onTap: () => context.push('/patient/practice/${item.id}'),
@@ -1291,15 +1291,7 @@ class SelfCareSuggestionCard extends ConsumerWidget {
               padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
               child: Row(
                 children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: const BoxDecoration(
-                      color: AppColors.white,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(topic.icon, color: topic.color, size: 22),
-                  ),
+                  IconPlate(icon: topic.icon, size: 48, iconSize: 22),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(

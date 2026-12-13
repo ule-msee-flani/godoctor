@@ -8,6 +8,7 @@ import '../../data/providers/repository_providers.dart';
 import '../../data/repositories/repository_errors.dart';
 import '../theme/app_colors.dart';
 import '../utils/format.dart';
+import 'icon_plate.dart';
 
 /// A person's profile photo, or their initials when they have none.
 class UserAvatar extends ConsumerWidget {
@@ -35,7 +36,7 @@ class UserAvatar extends ConsumerWidget {
       child: Text(
         initialsOf(name),
         style: TextStyle(
-          color: AppColors.primary,
+          color: iconBoxInk,
           fontWeight: FontWeight.w700,
           fontSize: radius * 0.7,
         ),
@@ -46,7 +47,11 @@ class UserAvatar extends ConsumerWidget {
       child: Container(
         width: radius * 2,
         height: radius * 2,
-        color: AppColors.primarySoft,
+        decoration: BoxDecoration(
+          color: iconBoxFill,
+          shape: BoxShape.circle,
+          border: url == null ? Border.all(color: iconBoxEdge) : null,
+        ),
         child: url == null
             ? initials()
             : Image.network(

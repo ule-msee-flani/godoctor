@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../theme/app_colors.dart';
 import 'heartbeat_loader.dart';
+import 'icon_plate.dart';
 
 /// Full-area loading state: the heartbeat. (Galleries and lists use
 /// skeleton placeholders instead.)
@@ -39,10 +40,12 @@ class ErrorView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _IconBadge(
+            const IconPlate(
               icon: LucideIcons.circleAlert,
-              background: AppColors.dangerSoft,
-              iconColor: AppColors.danger,
+              size: 72,
+              iconSize: 32,
+              circle: true,
+              color: AppColors.danger,
             ),
             const SizedBox(height: 16),
             Text(
@@ -76,10 +79,11 @@ class EmptyView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _IconBadge(
+            IconPlate(
               icon: icon ?? LucideIcons.inbox,
-              background: AppColors.primarySoft,
-              iconColor: AppColors.primary,
+              size: 72,
+              iconSize: 32,
+              circle: true,
             ),
             const SizedBox(height: 16),
             Text(
@@ -91,28 +95,6 @@ class EmptyView extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _IconBadge extends StatelessWidget {
-  const _IconBadge({
-    required this.icon,
-    required this.background,
-    required this.iconColor,
-  });
-
-  final IconData icon;
-  final Color background;
-  final Color iconColor;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 72,
-      height: 72,
-      decoration: BoxDecoration(color: background, shape: BoxShape.circle),
-      child: Center(child: Icon(icon, size: 32, color: iconColor)),
     );
   }
 }

@@ -7,6 +7,7 @@ import '../../../data/models/drug.dart';
 import '../../../data/models/prescription.dart';
 import '../../patient/widgets/medicine_image.dart';
 import 'sig.dart';
+import '../../../core/widgets/icon_plate.dart';
 
 /// Asks the doctor for the dose of [drug] (or, when [drug] is null, of a
 /// medicine typed by name that isn't in the catalogue) and returns the
@@ -295,10 +296,11 @@ class _Header extends StatelessWidget {
             width: 56,
             height: 56,
             decoration: BoxDecoration(
-              color: AppColors.primarySoft,
+              color: iconBoxFill,
+              border: Border.fromBorderSide(BorderSide(color: iconBoxEdge)),
               borderRadius: BorderRadius.circular(16),
             ),
-            child: const Icon(LucideIcons.pencilLine, color: AppColors.primary),
+            child: const Icon(LucideIcons.pencilLine, color: iconBoxInk),
           ),
         const SizedBox(width: 14),
         Expanded(

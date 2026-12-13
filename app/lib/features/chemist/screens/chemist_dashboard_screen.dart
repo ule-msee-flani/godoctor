@@ -19,6 +19,7 @@ import '../../../data/repositories/repository_errors.dart';
 import '../../../services/live_updates.dart';
 import '../../patient/widgets/doctor_widgets.dart' show RatingStars;
 import '../../reviews/review_widgets.dart';
+import '../../../core/widgets/icon_plate.dart';
 
 /// The pharmacy's numbers, kept live as orders and stock change.
 final chemistDashboardProvider = FutureProvider.autoDispose<ChemistDashboard>((
@@ -580,10 +581,13 @@ class _StockHealth extends StatelessWidget {
                   width: 38,
                   height: 38,
                   decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.1),
+                    color: iconBoxFill,
+                    border: Border.fromBorderSide(
+                      BorderSide(color: iconBoxEdge),
+                    ),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Icon(icon, size: 18, color: color),
+                  child: Icon(icon, size: 18, color: iconBoxInk),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -708,10 +712,11 @@ class _StatRow extends StatelessWidget {
             width: 34,
             height: 34,
             decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.1),
+              color: iconBoxFill,
+              border: Border.fromBorderSide(BorderSide(color: iconBoxEdge)),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(icon, size: 16, color: color),
+            child: Icon(icon, size: 16, color: iconBoxInk),
           ),
           const SizedBox(width: 10),
           Expanded(

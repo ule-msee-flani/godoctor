@@ -488,14 +488,11 @@ class _NoResults extends StatelessWidget {
             width: 84,
             height: 84,
             decoration: const BoxDecoration(
-              color: AppColors.primarySoft,
+              color: iconBoxFill,
+              border: Border.fromBorderSide(BorderSide(color: iconBoxEdge)),
               shape: BoxShape.circle,
             ),
-            child: const Icon(
-              LucideIcons.searchX,
-              size: 36,
-              color: AppColors.primary,
-            ),
+            child: const Icon(LucideIcons.searchX, size: 36, color: iconBoxInk),
           ),
           const SizedBox(height: 18),
           Text(
@@ -723,13 +720,16 @@ class _StackedThumbs extends StatelessWidget {
                       )
                     : Container(
                         decoration: const BoxDecoration(
-                          color: AppColors.primarySoft,
+                          color: iconBoxFill,
+                          border: Border.fromBorderSide(
+                            BorderSide(color: iconBoxEdge),
+                          ),
                           shape: BoxShape.circle,
                         ),
                         child: const Icon(
                           LucideIcons.pill,
                           size: 16,
-                          color: AppColors.primary,
+                          color: iconBoxInk,
                         ),
                       ),
               ),
@@ -1473,15 +1473,16 @@ class _MedicineCard extends StatelessWidget {
                           width: 32,
                           height: 32,
                           decoration: BoxDecoration(
-                            color: inStock
-                                ? AppColors.primary
-                                : AppColors.primarySoft,
+                            color: inStock ? AppColors.ink : iconBoxFill,
+                            border: Border.fromBorderSide(
+                              BorderSide(color: iconBoxEdge),
+                            ),
                             shape: BoxShape.circle,
                           ),
                           child: Icon(
                             LucideIcons.arrowUpRight,
                             size: 16,
-                            color: inStock ? Colors.white : AppColors.primary,
+                            color: inStock ? Colors.white : iconBoxInk,
                           ),
                         ),
                       ],

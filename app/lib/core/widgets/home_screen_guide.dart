@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/pwa_install_service.dart';
 import '../../features/auth/widgets/auth_hero.dart' show AppIconMark;
 import '../theme/app_colors.dart';
+import 'icon_plate.dart';
 
 /// Where Android phones get the app.
 const kDownloadPage = 'https://ule-msee-flani.github.io/godoctor/';
@@ -471,11 +472,11 @@ class _StepRow extends StatelessWidget {
               width: 36,
               height: 36,
               decoration: BoxDecoration(
-                color: AppColors.primarySofter,
+                color: iconBoxFill,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppColors.border),
+                border: Border.all(color: iconBoxEdge),
               ),
-              child: Icon(step.icon, size: 19, color: AppColors.primary),
+              child: Icon(step.icon, size: 19, color: iconBoxInk),
             ),
           ],
         ],

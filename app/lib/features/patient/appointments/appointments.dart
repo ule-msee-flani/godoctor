@@ -396,7 +396,7 @@ class AppointmentTile extends ConsumerWidget {
                       const Icon(
                         LucideIcons.calendar,
                         size: 15,
-                        color: AppColors.primary,
+                        color: AppColors.ink,
                       ),
                       const SizedBox(width: 6),
                       Flexible(
