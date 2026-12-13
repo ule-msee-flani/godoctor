@@ -63,6 +63,7 @@ import 'package:godoctor_app/features/patient/home/mood_check_in.dart';
 import 'package:godoctor_app/features/patient/home/smart_home_card.dart';
 import 'package:godoctor_app/features/patient/screens/patient_home_screen.dart';
 import 'package:godoctor_app/features/patient/visits/visit_widgets.dart';
+import 'package:godoctor_app/features/selfcare/selfcare_screens.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -335,6 +336,22 @@ Widget _app(String initial) {
             ReadingsScreen(initial: state.uri.queryParameters['kind']),
       ),
       GoRoute(
+        path: '/patient/selfcare',
+        builder: (_, _) => const SelfCareScreen(),
+      ),
+      GoRoute(
+        path: '/patient/selfcare/:topic',
+        builder: (_, state) =>
+            SelfCareTopicScreen(topicId: state.pathParameters['topic']!),
+      ),
+      GoRoute(
+        path: '/patient/practice/:item',
+        builder: (_, state) => PracticeScreen(
+          itemId: state.pathParameters['item']!,
+          from: state.uri.queryParameters['from'],
+        ),
+      ),
+      GoRoute(
         path: '/patient/medicine/:id',
         builder: (_, state) => MedicineDetailScreen(
           drugId: state.pathParameters['id']!,
@@ -535,10 +552,14 @@ void main() {
       File('$_out/$name.png').writeAsBytesSync(bytes.buffer.asUint8List());
     }
 
+    // A finger still on the screen (see hold), lifted after the picture.
+    TestGesture? held;
+
     Future<void> render(
       String name,
       Widget app, {
       Future<void> Function()? then,
+      Future<void> Function()? after,
     }) async {
       if (_only.isNotEmpty && !_only.split(',').contains(name)) return;
       await tester.pumpWidget(RepaintBoundary(key: frame, child: app));
@@ -548,6 +569,7 @@ void main() {
         await settle();
       }
       await shot(name);
+      if (after != null) await after();
     }
 
     await render('home', _app('/home'));
@@ -629,8 +651,153 @@ void main() {
         await tester.enterText(find.byType(TextField).last, '100.4');
       },
     );
+    // Self-care: the page, a moment of each kind, and the end.
+    Future<void> tap(String label) async {
+      final f = find.text(label).last;
+      await tester.ensureVisible(f);
+      await tester.tap(f);
+      await settle();
+    }
+
+    Future<void> hold(String label, Duration d) async {
+      final g = await tester.startGesture(tester.getCenter(find.text(label)));
+      for (
+        var t = Duration.zero;
+        t < d;
+        t += const Duration(milliseconds: 100)
+      ) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      held = g;
+    }
+
+    Future<void> letGo() async {
+      await held?.up();
+      held = null;
+      await settle();
+    }
+
+    await render('selfcare', _app('/patient/selfcare'));
+    await render(
+      'selfcare_explore',
+      _app('/patient/selfcare'),
+      then: () async {
+        await tester.drag(find.byType(ListView).first, const Offset(0, -640));
+      },
+    );
+    await render('selfcare_topic', _app('/patient/selfcare/keep-calm'));
+    await render('practice_checkin', _app('/patient/practice/name-it'));
+    await render(
+      'practice_hold',
+      _app('/patient/practice/shoulders'),
+      then: () async {
+        await tap('A bit tense');
+        await hold('Hold to lift', const Duration(seconds: 2));
+      },
+      after: letGo,
+    );
+    await render(
+      'practice_ask',
+      _app('/patient/practice/name-it'),
+      then: () async {
+        await tap('A bit tense');
+        await hold('Hold while you notice', const Duration(milliseconds: 5500));
+        await letGo();
+      },
+    );
+    await render(
+      'practice_breathe',
+      _app('/patient/practice/breath-478'),
+      then: () async {
+        await tap('Skip');
+        await tap('I\'m lying down');
+        await hold('Press and hold to breathe in', const Duration(seconds: 2));
+      },
+      after: letGo,
+    );
+    await render(
+      'practice_count',
+      _app('/patient/practice/water-first'),
+      then: () async {
+        await tap('Got my glass');
+        await tap('Take a sip');
+        await tap('Take a sip');
+      },
+    );
+    await render(
+      'practice_write',
+      _app('/patient/practice/three-things'),
+      then: () async {
+        await tester.enterText(find.byType(TextField).first, 'Call the clinic');
+      },
+    );
+    await render(
+      'practice_timer',
+      _app('/patient/practice/walk-10'),
+      then: () async {
+        await tap('Skip');
+        await tap('Let\'s go');
+      },
+    );
+    await render(
+      'practice_slide',
+      _app('/patient/practice/wind-down?from=tiredNod'),
+      then: () async {
+        final g = await tester.startGesture(
+          tester.getCenter(find.byIcon(LucideIcons.chevronsRight)),
+        );
+        for (var i = 0; i < 5; i++) {
+          await g.moveBy(const Offset(30, 0));
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        await g.up();
+      },
+    );
+    await render(
+      'practice_guide',
+      _app('/patient/practice/body-scan'),
+      then: () async {
+        await tap('Skip');
+        await tap('I\'m ready');
+        await tap('Begin');
+        await tester.pump(const Duration(seconds: 8));
+      },
+    );
+    await render(
+      'practice_quiz',
+      _app('/patient/practice/bp-numbers'),
+      then: () async {
+        await tap('Got it');
+        await tap('118/76');
+      },
+    );
+    await render(
+      'practice_done',
+      _app('/patient/practice/hunger-check'),
+      then: () async {
+        await tap('4 to 6: a bit');
+        await tap('When I\'m comfortably full');
+        await tap('Finish');
+      },
+    );
+    await render(
+      'practice_done_feel',
+      _app('/patient/practice/box-breathing'),
+      then: () async {
+        await tap('A bit tense');
+        await tap('Sitting tall');
+        await tap('Let the circle lead');
+        // Six rounds of box breathing: let them play out.
+        final after = find.text('And now? How do you feel?');
+        for (var i = 0; i < 400 && after.evaluate().isEmpty; i++) {
+          await tester.pump(const Duration(milliseconds: 500));
+        }
+        await tap('Calm');
+      },
+    );
+    await render('selfcare_after', _app('/patient/selfcare'));
     // Take the app down here, so nothing it started outlives the run.
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
-  }, timeout: const Timeout(Duration(minutes: 3)));
+  }, timeout: const Timeout(Duration(minutes: 8)));
 }

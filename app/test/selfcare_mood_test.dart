@@ -1,5 +1,5 @@
-// Self-care practices (grid, topics, the practice player, breathing) and the
-// new feelings in the mood check-in.
+// Self-care practices (the page, topics, every scene) and the feelings in the
+// mood check-in. The practices themselves: selfcare_journey_test.dart.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -77,6 +77,12 @@ void main() {
     });
   });
 
+  test('every feeling has a scene of its own', () {
+    expect({for (final m in Mood.values) m.scene}.length, Mood.values.length);
+    expect(Mood.sad.scene, StickSceneKind.sadRain);
+    expect(Mood.underTheWeather.scene, StickSceneKind.weatherSick);
+  });
+
   testWidgets('every feeling draws its shape', (tester) async {
     await _host(
       tester,
@@ -97,7 +103,8 @@ void main() {
       expect(find.text(chip), findsOneWidget);
     }
     expect(find.text('Regulate your emotions'), findsOneWidget);
-    expect(find.text('Start'), findsOneWidget);
+    expect(find.text('Start'), findsWidgets);
+    expect(find.text('Today'), findsOneWidget);
     expect(find.text('Healthy sleep'), findsOneWidget);
     expect(find.text('5 practices'), findsWidgets);
 
@@ -107,6 +114,7 @@ void main() {
     expect(find.text('Managing stress'), findsOneWidget);
     expect(find.text('Healthy sleep'), findsNothing);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('a topic lists its practices, with a link where it helps', (
@@ -120,48 +128,11 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a practice goes a step at a time, then "nicely done"', (
-    tester,
-  ) async {
-    await _host(tester, const PracticeScreen(itemId: 'name-it'));
-    expect(find.text('Name it to tame it'), findsOneWidget);
-    expect(
-      find.text('Pause and notice what you feel in your body.'),
-      findsOneWidget,
-    );
-    for (var i = 0; i < 3; i++) {
-      await tester.tap(find.text('Next'));
-      await _pump(tester, 5);
-    }
-    expect(find.textContaining('feelings rise and fall'), findsOneWidget);
-    await tester.tap(find.text('I did it'));
-    await _pump(tester);
-    expect(find.text('Nicely done.'), findsOneWidget);
-    expect(find.text('Next: Pause and cool down'), findsOneWidget);
-    final log = await SelfCareLog.load();
-    expect(log.doneIds, contains('name-it'));
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('breathing: the circle leads you in and out', (tester) async {
-    await _host(tester, const PracticeScreen(itemId: 'calm-breathing'));
-    expect(find.text('Ready when you are'), findsOneWidget);
-    await tester.tap(find.text('Start'));
-    await tester.pump(const Duration(seconds: 1));
-    expect(find.text('Breathe in'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 4));
-    expect(find.text('Breathe out'), findsOneWidget);
-    await tester.tap(find.text('Pause'));
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('Carry on'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox());
-  });
-
   testWidgets('every stick scene draws, and moves from one to the next', (
     tester,
   ) async {
     var scene = StickSceneKind.sadRain;
+    double? control, garden;
     late StateSetter set;
     await _host(
       tester,
@@ -169,7 +140,10 @@ void main() {
         body: StatefulBuilder(
           builder: (context, setState) {
             set = setState;
-            return SizedBox(height: 300, child: StickScene(scene: scene));
+            return SizedBox(
+              height: 300,
+              child: StickScene(scene: scene, control: control, garden: garden),
+            );
           },
         ),
       ),
@@ -181,90 +155,31 @@ void main() {
       await tester.pump(const Duration(milliseconds: 1300));
       expect(tester.takeException(), isNull, reason: kind.name);
     }
+    // She describes the last one for screen readers.
     expect(
-      find.bySemanticsLabel('The girl walks back, calm and smiling.'),
+      find.bySemanticsLabel(StickSceneKind.values.last.description),
       findsOneWidget,
     );
-    await tester.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('three good things: a scene for each step, then she jumps', (
-    tester,
-  ) async {
-    await _host(tester, const PracticeScreen(itemId: 'three-good'));
-    StickSceneKind showing() =>
-        tester.widget<StickScene>(find.byType(StickScene)).scene;
-    expect(find.text('Think back over today.'), findsOneWidget);
-    expect(showing(), StickSceneKind.thinkBack);
-    await tester.tap(find.text('Next'));
-    await _pump(tester, 10);
-    expect(find.textContaining('Name three things'), findsOneWidget);
-    expect(showing(), StickSceneKind.threeThings);
-    await tester.tap(find.text('Next'));
-    await _pump(tester, 10);
-    expect(showing(), StickSceneKind.askWhy);
-    await tester.tap(find.text('Next'));
-    await _pump(tester, 10);
-    expect(find.text('Try it every evening this week.'), findsOneWidget);
-    expect(showing(), StickSceneKind.everyEvening);
-    await tester.tap(find.text('I did it'));
-    await _pump(tester, 10);
-    expect(find.text('Nicely done.'), findsOneWidget);
-    expect(showing(), StickSceneKind.celebrate);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox());
-  });
-
-  test('every feeling has a scene; scenes match their steps', () {
-    expect({for (final m in Mood.values) m.scene}.length, Mood.values.length);
-    expect(Mood.sad.scene, StickSceneKind.sadRain);
-    expect(Mood.underTheWeather.scene, StickSceneKind.weatherSick);
-    var withScenes = 0;
-    for (final t in kCareTopics) {
-      for (final i in t.items) {
-        final scenes = i.scenes;
-        if (scenes == null) continue;
-        withScenes++;
-        expect(scenes.length, i.steps.length, reason: i.id);
-        expect(i.opening, isNotNull, reason: i.id);
+    // The scenes that follow you, at a few points along the way.
+    for (final kind in [
+      StickSceneKind.stretchUp,
+      StickSceneKind.tenseRelax,
+      StickSceneKind.drink,
+      StickSceneKind.meal,
+      StickSceneKind.planDay,
+      StickSceneKind.bodyScan,
+    ]) {
+      for (final c in [0.0, 0.5, 1.0]) {
+        set(() {
+          scene = kind;
+          control = c;
+          garden = 2.5;
+        });
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pump(const Duration(milliseconds: 900));
+        expect(tester.takeException(), isNull, reason: '${kind.name} at $c');
       }
     }
-    expect(withScenes, 6);
-    expect(careItem('wind-down')!.$2.doneScene, StickSceneKind.asleep);
-    expect(careItem('cool-down')!.$2.doneScene, StickSceneKind.celebrate);
-  });
-
-  testWidgets('wind-down ends with her asleep, not jumping', (tester) async {
-    await _host(
-      tester,
-      const PracticeScreen(itemId: 'wind-down', from: 'tiredNod'),
-    );
-    StickSceneKind showing() =>
-        tester.widget<StickScene>(find.byType(StickScene)).scene;
-    expect(showing(), StickSceneKind.dimLights);
-    for (var i = 0; i < 4; i++) {
-      await tester.tap(find.text('Next'));
-      await _pump(tester, 10);
-    }
-    expect(showing(), StickSceneKind.asleep);
-    await tester.tap(find.text('I did it'));
-    await _pump(tester, 10);
-    expect(find.text('Nicely done.'), findsOneWidget);
-    expect(showing(), StickSceneKind.asleep);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('guided breathing: she breathes with the count', (tester) async {
-    await _host(tester, const PracticeScreen(itemId: 'box-breathing'));
-    StickScene scene() => tester.widget<StickScene>(find.byType(StickScene));
-    expect(scene().scene, StickSceneKind.calmSit);
-    await tester.tap(find.text('Start'));
-    await tester.pump(const Duration(seconds: 1));
-    final early = scene().breath!;
-    await tester.pump(const Duration(seconds: 2));
-    expect(scene().breath, greaterThan(early), reason: 'breathing in');
-    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
 
