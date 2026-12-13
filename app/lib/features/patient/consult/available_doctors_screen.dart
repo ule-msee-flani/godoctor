@@ -164,8 +164,13 @@ class _AvailableDoctorsScreenState
                         padding: const EdgeInsets.only(bottom: 10),
                         child: DoctorCard(
                           doctor: d,
+                          heroScope: 'see-now',
                           onTap: () => context.push(
                             '/patient/doctor/${d.userId}?see=now',
+                            extra: DoctorProfileLink(
+                              d,
+                              doctorPhotoTag('see-now', d.userId),
+                            ),
                           ),
                         ),
                       ),

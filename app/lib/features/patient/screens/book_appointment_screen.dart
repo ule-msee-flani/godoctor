@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/format.dart';
 import '../../../core/widgets/loading_view.dart';
+import '../../../core/widgets/motion.dart';
 import '../../../core/widgets/skeleton.dart';
 import '../../../data/models/public_doctor.dart';
 import '../../../data/providers/appointment_providers.dart';
@@ -62,12 +66,25 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
   String? _error;
   EmergencyCheckResult? _emergency;
 
+  /// Set once booked: the "You're booked" moment shows, then moves on to
+  /// the appointment by itself.
+  ({String id, PublicDoctor doctor, DateTime start})? _booked;
+  Timer? _moveOn;
+
   bool get _isReschedule => widget.rescheduleId != null;
 
   @override
   void dispose() {
+    _moveOn?.cancel();
     _reasonCtrl.dispose();
     super.dispose();
+  }
+
+  void _openBooked() {
+    _moveOn?.cancel();
+    final booked = _booked;
+    if (booked == null || !mounted) return;
+    context.pushReplacement('/patient/appointment/${booked.id}');
   }
 
   bool get _canConfirm =>
@@ -120,7 +137,8 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
         );
         ref.invalidate(upcomingAppointmentsProvider);
         if (!mounted) return;
-        context.pushReplacement('/patient/appointment/$id');
+        setState(() => _booked = (id: id, doctor: doctor, start: slot.start));
+        _moveOn = Timer(const Duration(milliseconds: 2800), _openBooked);
       }
     } catch (e) {
       // The slot may have just been taken: refresh the list so it disappears.
@@ -140,6 +158,14 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
   Widget build(BuildContext context) {
     if (_emergency != null) {
       return EmergencyStopView(matchedKeyword: _emergency!.matchedKeyword);
+    }
+    final booked = _booked;
+    if (booked != null) {
+      return _BookedView(
+        doctor: booked.doctor,
+        start: booked.start,
+        onContinue: _openBooked,
+      );
     }
 
     final doctorAsync = ref.watch(publicDoctorProvider(widget.doctorId));
@@ -286,28 +312,36 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
                   style: theme.bodySmall,
                 ),
                 const SizedBox(height: 12),
-                if (daySlots.isEmpty)
-                  Text('No slots on this day.', style: theme.bodyMedium),
-                _SlotGroup(
-                  title: 'Morning',
-                  icon: LucideIcons.sunrise,
-                  slots: morning,
-                  selected: _slot,
-                  onPick: (s) => setState(() => _slot = s),
-                ),
-                _SlotGroup(
-                  title: 'Afternoon',
-                  icon: LucideIcons.sun,
-                  slots: afternoon,
-                  selected: _slot,
-                  onPick: (s) => setState(() => _slot = s),
-                ),
-                _SlotGroup(
-                  title: 'Evening',
-                  icon: LucideIcons.moon,
-                  slots: evening,
-                  selected: _slot,
-                  onPick: (s) => setState(() => _slot = s),
+                FadeSwap(
+                  switchKey: _day,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (daySlots.isEmpty)
+                        Text('No slots on this day.', style: theme.bodyMedium),
+                      _SlotGroup(
+                        title: 'Morning',
+                        icon: LucideIcons.sunrise,
+                        slots: morning,
+                        selected: _slot,
+                        onPick: (s) => setState(() => _slot = s),
+                      ),
+                      _SlotGroup(
+                        title: 'Afternoon',
+                        icon: LucideIcons.sun,
+                        slots: afternoon,
+                        selected: _slot,
+                        onPick: (s) => setState(() => _slot = s),
+                      ),
+                      _SlotGroup(
+                        title: 'Evening',
+                        icon: LucideIcons.moon,
+                        slots: evening,
+                        selected: _slot,
+                        onPick: (s) => setState(() => _slot = s),
+                      ),
+                    ],
+                  ),
                 ),
               ],
               if (!_isReschedule) ...[
@@ -386,6 +420,69 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// "You're booked": a tick drawing itself, who and when, then on to the
+/// appointment.
+class _BookedView extends StatelessWidget {
+  const _BookedView({
+    required this.doctor,
+    required this.start,
+    required this.onContinue,
+  });
+
+  final PublicDoctor doctor;
+  final DateTime start;
+  final VoidCallback onContinue;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(28, 12, 28, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Spacer(),
+              const Center(child: AnimatedCheck(size: 104)),
+              const SizedBox(height: 28),
+              FadeSlideIn(
+                index: 1,
+                child: Text(
+                  "You're booked",
+                  textAlign: TextAlign.center,
+                  style: theme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              FadeSlideIn(
+                index: 2,
+                child: Text(
+                  '${doctor.name}\n'
+                  '${DateFormat('EEEE d MMMM').format(start)} at '
+                  '${formatTime(start)}',
+                  textAlign: TextAlign.center,
+                  style: theme.bodyLarge?.copyWith(
+                    color: AppColors.inkSoft,
+                    height: 1.45,
+                  ),
+                ),
+              ),
+              const Spacer(),
+              FilledButton(
+                onPressed: onContinue,
+                child: const Text('See appointment'),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

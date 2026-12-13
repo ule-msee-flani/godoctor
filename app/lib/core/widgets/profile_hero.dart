@@ -20,6 +20,8 @@ class ProfileHeroScaffold extends StatefulWidget {
     this.bottomBar,
     this.heightFactor = 0.48,
     this.actions = const [],
+    this.heroTag,
+    this.heroRadius = 18,
   });
 
   /// Shown in the bar after scrolling (their name).
@@ -35,6 +37,12 @@ class ProfileHeroScaffold extends StatefulWidget {
 
   /// Buttons at the top right (e.g. save to favourites).
   final List<Widget> actions;
+
+  /// When set, the photo flies in from the [Hero] with this tag (their
+  /// photo on the card that was tapped), rounding off [heroRadius] corners
+  /// on the way.
+  final String? heroTag;
+  final double heroRadius;
 
   @override
   State<ProfileHeroScaffold> createState() => _ProfileHeroScaffoldState();
@@ -78,6 +86,30 @@ class _ProfileHeroScaffoldState extends State<ProfileHeroScaffold> {
     ),
   );
 
+  /// The photo in flight: always the page's own (big) photo, its corners
+  /// going from the card's roundness to square as the page opens.
+  Widget _photoFlight(
+    BuildContext flightContext,
+    Animation<double> animation,
+    HeroFlightDirection direction,
+    BuildContext fromContext,
+    BuildContext toContext,
+  ) {
+    final page = direction == HeroFlightDirection.push
+        ? toContext
+        : fromContext;
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (context, child) => ClipRRect(
+        borderRadius: BorderRadius.circular(
+          widget.heroRadius * (1 - animation.value),
+        ),
+        child: child,
+      ),
+      child: (page.widget as Hero).child,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     _height = (MediaQuery.sizeOf(context).height * widget.heightFactor).clamp(
@@ -85,6 +117,16 @@ class _ProfileHeroScaffoldState extends State<ProfileHeroScaffold> {
       480.0,
     );
     final url = widget.photoUrl;
+    final photo = url == null
+        ? null
+        : Image.network(
+            url,
+            fit: BoxFit.cover,
+            alignment: widget.photoAlignment,
+            errorBuilder: (_, _, _) => _fallback(),
+            loadingBuilder: (context, child, progress) =>
+                progress == null ? child : _fallback(),
+          );
     final back = Padding(
       padding: const EdgeInsets.only(left: 12),
       child: Center(
@@ -145,14 +187,13 @@ class _ProfileHeroScaffoldState extends State<ProfileHeroScaffold> {
                     children: [
                       if (url == null)
                         _fallback()
+                      else if (widget.heroTag == null)
+                        photo!
                       else
-                        Image.network(
-                          url,
-                          fit: BoxFit.cover,
-                          alignment: widget.photoAlignment,
-                          errorBuilder: (_, _, _) => _fallback(),
-                          loadingBuilder: (context, child, progress) =>
-                              progress == null ? child : _fallback(),
+                        Hero(
+                          tag: widget.heroTag!,
+                          flightShuttleBuilder: _photoFlight,
+                          child: photo!,
                         ),
                       // Keeps the back button and status bar readable.
                       const DecoratedBox(

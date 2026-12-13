@@ -498,6 +498,49 @@ class _CheckPainter extends CustomPainter {
       old.progress != progress || old.color != color;
 }
 
+/// Fades its child out and the new one in, with a slight rise, whenever
+/// [switchKey] changes (the times for a newly picked day), and eases the
+/// height between them so the page below doesn't jump.
+class FadeSwap extends StatelessWidget {
+  const FadeSwap({super.key, required this.switchKey, required this.child});
+
+  final Object? switchKey;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = reduceMotion(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 220);
+    return AnimatedSize(
+      duration: duration,
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: AnimatedSwitcher(
+        duration: duration,
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        layoutBuilder: (current, previous) => Stack(
+          alignment: Alignment.topLeft,
+          children: [...previous, ?current],
+        ),
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation,
+          child: AnimatedBuilder(
+            animation: animation,
+            builder: (context, child) => Transform.translate(
+              offset: Offset(0, 8 * (1 - animation.value)),
+              child: child,
+            ),
+            child: child,
+          ),
+        ),
+        child: KeyedSubtree(key: ValueKey(switchKey), child: child),
+      ),
+    );
+  }
+}
+
 /// A status dot that breathes (online, live).
 class PulseDot extends StatefulWidget {
   const PulseDot({super.key, required this.color, this.size = 10});

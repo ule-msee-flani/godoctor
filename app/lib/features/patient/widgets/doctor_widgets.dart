@@ -149,11 +149,35 @@ class VerifiedBadge extends StatelessWidget {
   );
 }
 
-/// One directory row.
-class DoctorCard extends StatelessWidget {
-  const DoctorCard({super.key, required this.doctor, this.onTap, this.slots});
+/// What a doctor card hands the profile it opens: the doctor, so the page
+/// can show their photo before its own data arrives, and the tag their photo
+/// flies under from the card into the page.
+class DoctorProfileLink {
+  const DoctorProfileLink(this.doctor, this.heroTag);
 
   final PublicDoctor doctor;
+  final String heroTag;
+}
+
+/// The photo's flight tag; [scope] keeps two lists that show the same doctor
+/// (kept alive in different tabs) from sharing one.
+String doctorPhotoTag(String scope, String doctorId) =>
+    'doctor-photo-$scope-$doctorId';
+
+/// One directory row.
+class DoctorCard extends StatelessWidget {
+  const DoctorCard({
+    super.key,
+    required this.doctor,
+    this.onTap,
+    this.slots,
+    this.heroScope = 'directory',
+  });
+
+  final PublicDoctor doctor;
+
+  /// Where the card is shown; see [doctorPhotoTag].
+  final String heroScope;
 
   /// Open appointment slots per day (from today); shows the day strip when
   /// given.
@@ -167,11 +191,23 @@ class DoctorCard extends StatelessWidget {
     final theme = Theme.of(context).textTheme;
     final available = doctor.availableNow;
     final next = doctor.nextSlot;
+    final photoTag = doctorPhotoTag(heroScope, doctor.userId);
+    final avatar = DoctorAvatar(
+      name: doctor.name,
+      avatarPath: doctor.avatarPath,
+      radius: 40,
+      square: true,
+    );
 
     return Card(
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
-        onTap: onTap ?? () => context.push('/patient/doctor/${doctor.userId}'),
+        onTap:
+            onTap ??
+            () => context.push(
+              '/patient/doctor/${doctor.userId}',
+              extra: DoctorProfileLink(doctor, photoTag),
+            ),
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(
@@ -180,12 +216,10 @@ class DoctorCard extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  DoctorAvatar(
-                    name: doctor.name,
-                    avatarPath: doctor.avatarPath,
-                    radius: 40,
-                    square: true,
-                  ),
+                  if (doctor.avatarPath == null)
+                    avatar
+                  else
+                    Hero(tag: photoTag, child: avatar),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(

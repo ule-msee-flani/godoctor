@@ -7,6 +7,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/design_kit.dart';
+import '../../../core/widgets/motion.dart';
 import '../../../data/models/public_doctor.dart';
 import '../../../data/providers/repository_providers.dart';
 
@@ -162,20 +163,23 @@ class _InlineBookingState extends ConsumerState<InlineBooking> {
               }),
             ),
             const SizedBox(height: 14),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final s in times)
-                  ChoiceChip(
-                    label: Text(DateFormat('h:mm a').format(s.start)),
-                    selected: _slot?.start == s.start,
-                    onSelected: (_) {
-                      HapticFeedback.selectionClick();
-                      setState(() => _slot = s);
-                    },
-                  ),
-              ],
+            FadeSwap(
+              switchKey: day,
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final s in times)
+                    ChoiceChip(
+                      label: Text(DateFormat('h:mm a').format(s.start)),
+                      selected: _slot?.start == s.start,
+                      onSelected: (_) {
+                        HapticFeedback.selectionClick();
+                        setState(() => _slot = s);
+                      },
+                    ),
+                ],
+              ),
             ),
             AnimatedSize(
               duration: const Duration(milliseconds: 220),

@@ -38,6 +38,32 @@ final doctorStatsProvider = FutureProvider.autoDispose
       (ref, id) => ref.watch(doctorDirectoryRepositoryProvider).publicStats(id),
     );
 
+/// The page's text while it loads, under the photo already in place.
+class _ProfileLoading extends StatelessWidget {
+  const _ProfileLoading();
+
+  @override
+  Widget build(BuildContext context) => const Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      SizedBox(height: 14),
+      Skeleton(width: 220, height: 26),
+      SizedBox(height: 10),
+      Skeleton(width: 150),
+      SizedBox(height: 24),
+      Skeleton(height: 76, radius: 20),
+      SizedBox(height: 28),
+      Skeleton(width: 120, height: 18),
+      SizedBox(height: 12),
+      Skeleton(),
+      SizedBox(height: 8),
+      Skeleton(),
+      SizedBox(height: 8),
+      Skeleton(width: 200),
+    ],
+  );
+}
+
 /// A doctor's page, led by their own photo: who they are, what they help
 /// with, their track record and what patients say, with booking always at
 /// hand.
@@ -46,9 +72,14 @@ class DoctorProfileScreen extends ConsumerWidget {
     super.key,
     required this.doctorId,
     this.seeNow = false,
+    this.link,
   });
 
   final String doctorId;
+
+  /// Set when opened from a doctor card: their photo flies in from it, and
+  /// shows while the rest of the page loads.
+  final DoctorProfileLink? link;
 
   /// Opened from "See a doctor" step 2: the button reserves this doctor and
   /// moves to payment, instead of booking an appointment for later.
@@ -58,9 +89,18 @@ class DoctorProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final doctorAsync = ref.watch(publicDoctorProvider(doctorId));
 
+    final link = this.link;
     return doctorAsync.when(
-      loading: () =>
-          Scaffold(appBar: AppBar(), body: const SkeletonList(itemCount: 3)),
+      loading: () => link == null
+          ? Scaffold(appBar: AppBar(), body: const SkeletonList(itemCount: 3))
+          : ProfileHeroScaffold(
+              title: link.doctor.name,
+              photoUrl: ref
+                  .watch(doctorDirectoryRepositoryProvider)
+                  .avatarUrl(link.doctor.avatarPath),
+              heroTag: link.heroTag,
+              children: const [_ProfileLoading()],
+            ),
       error: (e, _) => Scaffold(
         appBar: AppBar(),
         body: ErrorView(
@@ -83,6 +123,7 @@ class DoctorProfileScreen extends ConsumerWidget {
           photoUrl: ref
               .watch(doctorDirectoryRepositoryProvider)
               .avatarUrl(doctor.avatarPath),
+          heroTag: link?.heroTag,
           bottomBar: seeNow
               ? _SeeNowBar(doctor: doctor)
               : _BookBar(doctor: doctor),

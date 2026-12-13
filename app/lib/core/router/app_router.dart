@@ -63,6 +63,8 @@ import '../../features/patient/consult/consult_pay_screen.dart';
 import '../../features/patient/screens/appointment_detail_screen.dart';
 import '../../features/patient/screens/book_appointment_screen.dart';
 import '../../features/patient/screens/doctor_profile_screen.dart';
+import '../../features/patient/widgets/doctor_widgets.dart'
+    show DoctorProfileLink;
 import '../../features/patient/screens/doctors_screen.dart';
 import '../../features/patient/screens/notifications_screen.dart';
 import '../../features/patient/screens/patient_home_screen.dart';
@@ -227,6 +229,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => DoctorProfileScreen(
           doctorId: state.pathParameters['id']!,
           seeNow: state.uri.queryParameters['see'] == 'now',
+          link: state.extra is DoctorProfileLink
+              ? state.extra as DoctorProfileLink
+              : null,
         ),
       ),
       GoRoute(
