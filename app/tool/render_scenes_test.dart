@@ -10,8 +10,13 @@
 //       [--dart-define=CONTROL=0.6]   (StickScene.control: how far she reaches...)
 //       [--dart-define=GARDEN=2.5]    (today's flowers)
 //       [--dart-define=PULSE=true]    (a sip or a bite: frames over it)
+//       [--dart-define=SPAN=24000]    (spread the frames over this many ms)
+//       [--dart-define=START=5800]    (the first frame this many ms in)
+//       [--dart-define=ACROSS=6]      (frames to a row; more rows below)
+//       [--dart-define=SIZE=412x180]  (a frame, in logical pixels)
 //
-// Writes <folder>/<scene>.png: one row of FRAMES frames spread over the loop.
+// Writes <folder>/<scene>.png: FRAMES frames spread over the loop (four
+// seconds unless SPAN says otherwise; acting a feeling out takes 24).
 // It's a "test" only because that's the easiest way to get dart:ui drawing
 // without a device.
 import 'dart:io';
@@ -34,7 +39,13 @@ const _grid = int.fromEnvironment('GRID');
 const _tap = bool.fromEnvironment('TAP');
 
 /// One frame, in logical pixels (drawn at 2x).
-const _w = 320.0, _h = 240.0;
+const _size = String.fromEnvironment('SIZE', defaultValue: '320x240');
+final _w = double.parse(_size.split('x').first);
+final _h = double.parse(_size.split('x').last);
+
+const _span = int.fromEnvironment('SPAN');
+const _start = int.fromEnvironment('START', defaultValue: -1);
+const _across = int.fromEnvironment('ACROSS');
 
 /// With `CROP=x,y,w,h` (logical pixels of a frame), each frame is just
 /// that part, blown up to a frame's height: for checking faces up close.
@@ -49,7 +60,7 @@ void main() {
     expect(_out, isNotEmpty, reason: 'pass --dart-define=OUT=<folder>');
     Directory(_out).createSync(recursive: true);
     final wanted = _only.isEmpty ? null : _only.split(',').toSet();
-    tester.view.physicalSize = const Size(_w * 2, _h * 2);
+    tester.view.physicalSize = Size(_w * 2, _h * 2);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
 
@@ -94,9 +105,15 @@ void main() {
         continue;
       }
       if (_tap) await tester.tap(find.byType(StickScene));
-      final span = _tap ? 800 : _pulse ? 1100 : 4000;
+      final span = _span > 0
+          ? _span
+          : _tap
+          ? 800
+          : _pulse
+          ? 1100
+          : 4000;
       final crop = _crop.isEmpty
-          ? const Rect.fromLTWH(0, 0, _w, _h)
+          ? Rect.fromLTWH(0, 0, _w, _h)
           : (() {
               final v = _crop.split(',').map(double.parse).toList();
               return Rect.fromLTWH(v[0], v[1], v[2], v[3]);
@@ -107,7 +124,7 @@ void main() {
         // Spread over the loop (or the reaction), starting a little in.
         await tester.pump(
           f == 0
-              ? Duration(milliseconds: _tap ? 20 : 100)
+              ? Duration(milliseconds: _start >= 0 ? _start : (_tap ? 20 : 100))
               : Duration(milliseconds: span ~/ _frames),
         );
         final boundary =
@@ -117,6 +134,8 @@ void main() {
               as ui.Image,
         );
       }
+      final across = _across > 0 ? _across : images.length;
+      final rows = (images.length + across - 1) ~/ across;
       final bytes = await tester.runAsync(() async {
         final rec = ui.PictureRecorder();
         final canvas = Canvas(rec);
@@ -129,13 +148,18 @@ void main() {
               crop.width * zoom,
               crop.height * zoom,
             ),
-            Rect.fromLTWH(i * (tileW + 8), 0, tileW, _h * 2),
+            Rect.fromLTWH(
+              (i % across) * (tileW + 8),
+              (i ~/ across) * (_h * 2 + 8),
+              tileW,
+              _h * 2,
+            ),
             Paint()..filterQuality = FilterQuality.medium,
           );
         }
         final sheet = await rec.endRecording().toImage(
-          (images.length * (tileW + 8)).round(),
-          (_h * 2).round(),
+          (across * (tileW + 8)).round(),
+          (rows * (_h * 2 + 8)).round(),
         );
         return sheet.toByteData(format: ui.ImageByteFormat.png);
       });

@@ -45,6 +45,7 @@ import 'package:godoctor_app/data/repositories/medication_repository.dart';
 import 'package:godoctor_app/data/repositories/order_repository.dart';
 import 'package:godoctor_app/data/repositories/prescription_repository.dart';
 import 'package:godoctor_app/data/repositories/profile_repository.dart';
+import 'package:godoctor_app/features/medications/medication_providers.dart';
 import 'package:godoctor_app/features/location/location_picker_screen.dart'
     show geocoderProvider;
 import 'package:godoctor_app/features/medicine/medicine_gallery.dart';
@@ -316,7 +317,7 @@ class _Tabbed extends StatelessWidget {
   );
 }
 
-Widget _app(String initial) {
+Widget _app(String initial, {List<Override> extra = const []}) {
   final router = GoRouter(
     initialLocation: initial,
     routes: [
@@ -388,6 +389,7 @@ Widget _app(String initial) {
       myChatsProvider.overrideWith((ref) async => const []),
       patientVisitsProvider.overrideWith((ref) async => const []),
       todaysMoodProvider.overrideWith((ref) async => null),
+      ...extra,
       profileRepositoryProvider.overrideWithValue(_Readings()),
       consultationRepositoryProvider.overrideWithValue(_History()),
       prescriptionRepositoryProvider.overrideWithValue(_RxHistory()),
@@ -573,6 +575,23 @@ void main() {
     }
 
     await render('home', _app('/home'));
+    // Nothing due and nothing on its way: "How do you feel today?".
+    final quiet = [
+      activeSchedulesProvider.overrideWith((ref) async => const []),
+      ordersInProgressProvider.overrideWith((ref) async => const []),
+    ];
+    await render('home_feeling', _app('/home', extra: quiet));
+    await render(
+      'home_feeling_sad',
+      _app('/home', extra: quiet),
+      then: () async {
+        await tester.tap(find.bySemanticsLabel('Sad'));
+        // Long enough for her to settle into it.
+        for (var i = 0; i < 30; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      },
+    );
     await render('health_tab', _app('/health-tab'));
     await render('shop_top', _app('/'));
     await render(
