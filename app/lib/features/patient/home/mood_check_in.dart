@@ -94,9 +94,11 @@ final todaysMoodProvider = FutureProvider.autoDispose<Mood?>((ref) async {
   }
 });
 
-/// "How do you feel today?" — a row of feelings, each a little shape. What
-/// comes next fits the feeling: a cheer, a practice to try, someone to talk
-/// to, or (under the weather) the common problems to start a consultation.
+/// "How do you feel today?" — Amani in her street, edge to edge, waving
+/// hello; under her, a row of feelings, each a little shape. Pick one and she
+/// shows it with you, and what comes next fits it: a cheer, a practice to
+/// try, someone to talk to, or (under the weather) the common problems to
+/// start a consultation.
 class MoodCheckIn extends ConsumerStatefulWidget {
   const MoodCheckIn({super.key, required this.onUnwell});
 
@@ -153,21 +155,66 @@ class _MoodCheckInState extends ConsumerState<MoodCheckIn> {
     if (mounted) ref.invalidate(todaysMoodProvider);
   }
 
+  /// How far the sheet with the words comes up over her street.
+  static const _lap = 24.0;
+
   @override
   Widget build(BuildContext context) {
     final saved = ref.watch(todaysMoodProvider).valueOrNull;
     final mood = _asking ? null : _picked ?? saved;
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 300),
-      child: mood == null
-          ? _Ask(key: const ValueKey('ask'), onPick: _pick)
-          : _Answer(
-              key: ValueKey(mood),
-              mood: mood,
-              unwellOptions: _unwellOptions,
-              onUnwell: widget.onUnwell,
-              onChange: _change,
+    const swap = Duration(milliseconds: 300);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final tall = (box.maxWidth / 1.8).clamp(190.0, 280.0);
+        return Stack(
+          children: [
+            // One scene the whole time, so picking a feeling doesn't cut:
+            // she goes from waving hello into showing it.
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: tall,
+              child: StickScene(
+                scene: mood?.scene ?? StickSceneKind.hello,
+                radius: 0,
+              ),
             ),
+            Padding(
+              padding: EdgeInsets.only(top: tall - _lap),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Theme.of(context).scaffoldBackgroundColor,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(_lap),
+                  ),
+                ),
+                child: AnimatedSize(
+                  duration: swap,
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment.topCenter,
+                  child: AnimatedSwitcher(
+                    duration: swap,
+                    layoutBuilder: (current, previous) => Stack(
+                      alignment: Alignment.topCenter,
+                      children: [...previous, ?current],
+                    ),
+                    child: mood == null
+                        ? _Ask(key: const ValueKey('ask'), onPick: _pick)
+                        : _Answer(
+                            key: ValueKey(mood),
+                            mood: mood,
+                            unwellOptions: _unwellOptions,
+                            onUnwell: widget.onUnwell,
+                            onChange: _change,
+                          ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -180,28 +227,35 @@ class _Ask extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'How do you feel today?',
-          style: text.titleLarge?.copyWith(fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 12),
-        SizedBox(
-          height: 104,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            clipBehavior: Clip.none,
-            itemCount: Mood.values.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 10),
-            itemBuilder: (context, i) {
-              final m = Mood.values[i];
-              return _MoodCard(mood: m, onTap: () => onPick(m));
-            },
+    return Padding(
+      padding: const EdgeInsets.only(top: 18, bottom: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Text(
+              'How do you feel today?',
+              style: text.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+            ),
           ),
-        ),
-      ],
+          const SizedBox(height: 12),
+          // The row runs off both edges of the screen as it scrolls.
+          SizedBox(
+            height: 104,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              itemCount: Mood.values.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 10),
+              itemBuilder: (context, i) {
+                final m = Mood.values[i];
+                return _MoodCard(mood: m, onTap: () => onPick(m));
+              },
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -272,49 +326,40 @@ class _Answer extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final scene = mood.scene;
-    final (gradient, title, line) = switch (mood) {
+    final (title, line) = switch (mood) {
       Mood.happy => (
-        AppColors.mintGradient,
         'Love that!',
         'Keep it going. Share the good mood with someone today.',
       ),
       Mood.calm => (
-        AppColors.skyGradient,
         'Nice and steady.',
         'Protect that calm: a short walk or a chat with a friend.',
       ),
       Mood.okay => (
-        AppColors.peachGradient,
         'Thanks for checking in.',
         'Small things help: water, a short walk and a good night\'s sleep.',
       ),
       Mood.tired => (
-        AppColors.lavenderGradient,
         'Rest matters.',
         'Your body may be asking for sleep. This can help tonight.',
       ),
       Mood.moody => (
-        AppColors.peachGradient,
         'Up-and-down days happen.',
         'Naming the feeling helps it settle. Try this for two minutes.',
       ),
       Mood.sad => (
-        AppColors.lavenderGradient,
         'We\'re here for you.',
         'Talking helps. Our mental health doctors are a tap away.',
       ),
       Mood.anxious => (
-        AppColors.skyGradient,
         'Let\'s slow things down.',
         'Breathe in for 4 and out for 6. Two minutes can help.',
       ),
       Mood.angry => (
-        AppColors.peachGradient,
         'That\'s a lot to hold.',
         'A short pause takes the heat out before you act.',
       ),
       Mood.underTheWeather => (
-        AppColors.peachGradient,
         'Sorry you\'re under the weather.',
         'What\'s bothering you? A doctor can help today.',
       ),
@@ -363,23 +408,12 @@ class _Answer extends StatelessWidget {
       },
     ];
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
-      decoration: BoxDecoration(
-        gradient: gradient,
-        borderRadius: BorderRadius.circular(24),
-      ),
+    // Amani shows it in the scene above; the words come under her.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // A little scene says it first; the words come under it.
-          Padding(
-            padding: const EdgeInsets.only(right: 8, bottom: 12),
-            child: AspectRatio(
-              aspectRatio: 1.8,
-              child: StickScene(scene: scene),
-            ),
-          ),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

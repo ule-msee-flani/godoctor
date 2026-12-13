@@ -186,13 +186,11 @@ class _PatientHomeScreenState extends ConsumerState<PatientHomeScreen> {
                 const FadeSlideIn(child: UpcomingAppointmentsHero()),
                 const SizedBox(height: 16),
                 FadeSlideIn(
-                  child: Padding(
+                  child: SmartHomeCard(
+                    showAppointments: false,
                     padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: SmartHomeCard(
-                      showAppointments: false,
-                      onFeeling: (specialty, symptom) =>
-                          _startIntake(specialty, symptoms: symptom),
-                    ),
+                    onFeeling: (specialty, symptom) =>
+                        _startIntake(specialty, symptoms: symptom),
                   ),
                 ),
                 const SizedBox(height: 16),

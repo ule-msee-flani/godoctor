@@ -133,10 +133,15 @@ class SmartHomeCard extends ConsumerWidget {
     super.key,
     required this.onFeeling,
     this.showAppointments = true,
+    this.padding = EdgeInsets.zero,
   });
 
   /// Off when Home shows appointments in their own card.
   final bool showAppointments;
+
+  /// Round the card. Not round "How do you feel today?": that one runs edge
+  /// to edge, like Amani's street in it.
+  final EdgeInsetsGeometry padding;
 
   /// Start a consultation about [symptom] in [specialty].
   final void Function(String specialty, String symptom) onFeeling;
@@ -205,7 +210,12 @@ class SmartHomeCard extends ConsumerWidget {
 
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 300),
-      child: KeyedSubtree(key: ValueKey(focus.runtimeType), child: card),
+      child: KeyedSubtree(
+        key: ValueKey(focus.runtimeType),
+        child: focus is FocusFeeling
+            ? card
+            : Padding(padding: padding, child: card),
+      ),
     );
   }
 }
