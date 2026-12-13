@@ -29,6 +29,9 @@ enum StickSceneKind {
   angryStomp,
   weatherSick,
 
+  /// Waving hello, before you've said how you feel.
+  hello,
+
   // "Reach out to someone".
   reachThink,
   reachMessage,
@@ -83,20 +86,25 @@ extension StickSceneWords on StickSceneKind {
     StickSceneKind.askWhy => 'The girl rests her chin on her hand, wondering.',
     StickSceneKind.everyEvening =>
       'The girl stands and waves at sunset as a week fills in.',
-    StickSceneKind.celebrate => 'The girl jumps for joy in the sun.',
+    StickSceneKind.celebrate =>
+      'The girl jumps for joy, dances and cheers in the sun, beaming.',
     StickSceneKind.calmSit =>
       'The girl sits cross-legged with her eyes closed, breathing slowly.',
-    StickSceneKind.okayStand => 'The girl gives a small, easy shrug.',
-    StickSceneKind.tiredNod => 'The girl nods off on a bench under the moon.',
+    StickSceneKind.okayStand =>
+      'The girl stands at ease, rocking on her heels with a small smile.',
+    StickSceneKind.tiredNod =>
+      'The girl yawns, rubs her eyes and nods off on a bench under the moon.',
     StickSceneKind.moodySwing =>
       'A cloud slides over the sun and away again, and the girl\'s mood '
           'follows.',
     StickSceneKind.anxiousFidget =>
-      'The girl paces and wrings her hands, a tangle of worry over her head.',
-    StickSceneKind.angryStomp => 'The girl stomps her foot, steaming.',
+      'The girl trembles, fidgets and paces, her face tight with worry.',
+    StickSceneKind.angryStomp =>
+      'The girl stomps her foot and clenches her fists, steaming.',
     StickSceneKind.weatherSick =>
       'The girl sits wrapped in a blanket with a thermometer, under a '
           'drizzling cloud.',
+    StickSceneKind.hello => 'The girl waves hello from her street, smiling.',
     StickSceneKind.reachThink => 'The girl thinks of a friend.',
     StickSceneKind.reachMessage => 'The girl sends messages from her phone.',
     StickSceneKind.reachListen =>
@@ -142,6 +150,15 @@ extension StickSceneWords on StickSceneKind {
   /// The glass and the plate come up to her mouth on a pulse; everywhere
   /// else a pulse is a happy little hop.
   bool get sips => this == StickSceneKind.drink || this == StickSceneKind.meal;
+}
+
+/// For tests: everything about her and her world [life] seconds into acting
+/// [kind] out, by name (`hipY`, `armNU`, `smile`, `worry`...), so a test can
+/// tell her moving from holding a feeling on her face.
+@visibleForTesting
+Map<String, double> stickPoseAt(StickSceneKind kind, double life) {
+  final s = _Stage.at(kind, life % _Stage.cycle, null);
+  return {for (final p in _P.values) p.name: s[p]};
 }
 
 /// An animated illustrated scene, drawn live (no video, no image files).
@@ -192,12 +209,13 @@ class StickScene extends StatefulWidget {
 }
 
 class _StickSceneState extends State<StickScene> with TickerProviderStateMixin {
-  /// Everything loops every four seconds.
-  static const _loopSeconds = 4.0;
+  /// Her world loops every four seconds; acting a feeling out three ways
+  /// takes longer, and it all comes round together.
+  static const _cycle = _Stage.cycle;
 
   late final AnimationController _loop = AnimationController(
     vsync: this,
-    duration: const Duration(seconds: 4),
+    duration: Duration(milliseconds: (_cycle * 1000).round()),
   );
   late final AnimationController _blend = AnimationController(
     vsync: this,
@@ -218,12 +236,13 @@ class _StickSceneState extends State<StickScene> with TickerProviderStateMixin {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // "Remove animations" in the phone's settings: hold one calm frame.
+    // "Remove animations" in the phone's settings: hold one calm frame (a
+    // moment when she's showing the feeling on her face, between moves).
     _still = MediaQuery.disableAnimationsOf(context);
     if (_still) {
       _loop
         ..stop()
-        ..value = 0.45;
+        ..value = 5.8 / _cycle;
     } else if (!_loop.isAnimating) {
       _loop.repeat();
     }
@@ -288,30 +307,26 @@ class _StickSceneState extends State<StickScene> with TickerProviderStateMixin {
           child: AnimatedBuilder(
             animation: Listenable.merge([_loop, _blend, _poke, _act]),
             builder: (context, _) {
-              final sec = _loop.value * _loopSeconds;
+              final life = _loop.value * _cycle;
               final t = Curves.easeInOutCubic.transform(_blend.value);
               final body = _settle.transform(_blend.value);
               final control = widget.control ?? widget.breath;
               final act = _act.isAnimating ? _act.value : null;
-              _Stage pose(double at) => _Stage.at(
-                widget.scene,
-                (at + _loopSeconds) % _loopSeconds,
-                control,
-                act,
-              );
-              final to = pose(sec);
-              // How fast she's moving up or down, and how that's changing,
-              // so her hair can trail behind and bounce.
+              _Stage pose(double at) =>
+                  _Stage.at(widget.scene, (at + _cycle) % _cycle, control, act);
+              final to = pose(life);
+              // How fast her head and hips are moving, and how that's
+              // changing, so her hair and skirt can trail behind and bounce.
               const dt = 0.04;
-              final y0 = to[_P.hipY];
-              final y1 = pose(sec - dt)[_P.hipY];
-              final y2 = pose(sec - 2 * dt)[_P.hipY];
-              var vy = (y0 - y1) / dt;
-              var ay = (y0 - 2 * y1 + y2) / (dt * dt);
+              final s1 = pose(life - dt), s2 = pose(life - 2 * dt);
+              final h0 = to.headAt, h1 = s1.headAt, h2 = s2.headAt;
+              var headV = (h0 - h1) / dt;
+              var headA = (h0 - h1 * 2 + h2) / (dt * dt);
+              var hipV = (to.hipAt - s1.hipAt) / dt;
               var stage = t >= 1
                   ? to
                   : _Stage.lerp(
-                      _Stage.at(_prev, sec, control, act),
+                      _Stage.at(_prev, life, control, act),
                       to,
                       t,
                       body,
@@ -322,16 +337,25 @@ class _StickSceneState extends State<StickScene> with TickerProviderStateMixin {
               if (_poke.isAnimating) {
                 final k = _poke.value;
                 const dk = 0.05, span = 0.8 * dk;
-                final h0 = _Stage.hop(k);
-                final h1 = _Stage.hop(math.max(0, k - dk));
-                final h2 = _Stage.hop(math.max(0, k - 2 * dk));
+                final p0 = _Stage.hop(k);
+                final p1 = _Stage.hop(math.max(0, k - dk));
+                final p2 = _Stage.hop(math.max(0, k - 2 * dk));
                 stage = _Stage.poked(stage, k);
-                vy += (h0 - h1) / span;
-                ay += (h0 - 2 * h1 + h2) / (span * span);
+                final v = Offset(0, (p0 - p1) / span);
+                headV += v;
+                hipV += v;
+                headA += Offset(0, (p0 - 2 * p1 + p2) / (span * span));
               }
               return CustomPaint(
                 size: Size.infinite,
-                painter: _ScenePainter(stage, sec, vy, ay, widget.radius),
+                painter: _ScenePainter(
+                  stage,
+                  life,
+                  headV: headV,
+                  headA: headA,
+                  hipV: hipV,
+                  radius: widget.radius,
+                ),
               );
             },
           ),
@@ -376,6 +400,25 @@ enum _P {
   redNose,
   napBubble,
   pop,
+  // The muscles of her face, each 0..1, as the Facial Action Coding System
+  // describes them. worry: brows raised and drawn together, lips stretched
+  // (fear, anxiety); press: lips pressed thin (anger held in); quiver: her
+  // lip trembling and chin pushed up (about to cry); browUp: brows raised
+  // (interest, surprise); bags: tired shadows under her eyes. A real smile
+  // lifts her cheeks and narrows her eyes from below on its own.
+  worry,
+  press,
+  quiver,
+  browUp,
+  bags,
+  // Her body. shoulders: -1 dropped (sad, tired) .. 1 hunched up to her
+  // ears (frightened, cold, tense); hands: -1 fists .. 0 relaxed .. 1 open,
+  // fingers spread; hug: her far arm comes round in front of her (arms
+  // folded, hugging herself); pant: quick, shallow breathing.
+  shoulders,
+  hands,
+  hug,
+  pant,
   // Sky and weather.
   rain,
   rainSpan,
@@ -483,6 +526,197 @@ class _Stage {
   /// The same, with [p] set to [x].
   _Stage with_(_P p, double x) => _Stage(List.of(v)..[p.index] = x, bg);
 
+  /// About where her head is (to tell how fast it's moving).
+  Offset get headAt {
+    final lean = this[_P.lean], tilt = lean + this[_P.headTilt];
+    return Offset(
+      this[_P.hipX] + 25 * math.sin(lean) + 14.5 * math.sin(tilt),
+      this[_P.hipY] - 25 * math.cos(lean) - 14.5 * math.cos(tilt),
+    );
+  }
+
+  Offset get hipAt => Offset(this[_P.hipX], this[_P.hipY]);
+
+  /// How long it takes her to act a feeling out: three turns of [_beat]
+  /// seconds. Everything else loops every four, so it all comes round
+  /// together.
+  static const cycle = 24.0;
+  static const _beat = 8.0;
+
+  /// Where she is in acting a feeling out, [life] seconds into the cycle.
+  /// Each turn she acts it out with her whole body one of three ways
+  /// ([move]: they take turns, so it's never the same twice running) for
+  /// about [len] seconds, then shows it on her face alone, still and alive,
+  /// until the next turn: people don't jump for joy without a break, and
+  /// the feeling stays on their face in between (an animator's "moving
+  /// hold"). [t] is how far into the turn she is, in seconds; [k] how much
+  /// her body is in it (0 while she holds), easing in and out.
+  static ({int move, double t, double k}) _turn(
+    double life, [
+    double len = 3.2,
+  ]) {
+    final t = life % _beat;
+    return (
+      move: (life / _beat).floor() % 3,
+      t: t,
+      k: _ease(t, 0, 0.3) * (1 - _ease(t, len, len + 0.7)),
+    );
+  }
+
+  /// [hold], with [move] laid over it [k] of the way.
+  static Map<_P, double> _mix(
+    Map<_P, double> hold,
+    Map<_P, double> move,
+    double k,
+  ) {
+    if (k <= 0.001) return hold;
+    final out = Map.of(hold);
+    move.forEach((p, x) {
+      final from = hold[p] ?? _defaults[p.index];
+      out[p] = from + (x - from) * k;
+    });
+    return out;
+  }
+
+  /// A steady pseudo-random number in 0..1 for thing [i].
+  static double _rnd(int i, int salt) {
+    final x = math.sin(i * 12.9898 + salt * 78.233) * 43758.5453;
+    return x - x.floorToDouble();
+  }
+
+  /// Where her eyes rest, -[range]..[range]: they stay put for [slot]
+  /// seconds, then flick somewhere new (eyes jump, they don't glide).
+  /// [slot] must divide the cycle.
+  static double _glance(
+    double life,
+    int salt,
+    double range, [
+    double slot = 1.6,
+  ]) {
+    final slots = (cycle / slot).round();
+    final n = (life / slot).floor();
+    final f = life / slot - n;
+    double at(int i) => range * (2 * _rnd(i % slots, salt) - 1);
+    final m = Curves.easeOut.transform((f * slot / 0.09).clamp(0.0, 1.0));
+    return lerpDouble(at(n - 1), at(n), m)!;
+  }
+
+  /// Jumping for joy, one jump a second, [t] seconds in. She crouches to
+  /// get ready (anticipation), springs up stretched, hangs at the top with
+  /// her eyes squeezed happy, and lands with a squash and a puff of dust.
+  /// Her arms trail the body a beat behind, and her hair a beat behind them.
+  static Map<_P, double> _jumping(double t, double x) {
+    final p = t % 1.0;
+    double height(double q) {
+      final x = q % 1.0;
+      if (x < 0.2 || x >= 0.78) return 0;
+      final a = (x - 0.2) / 0.58;
+      return 1 - math.pow((2 * a - 1).abs(), 2.2).toDouble();
+    }
+
+    final h = height(p);
+    final arms = height(p - 0.06);
+    final g = (p >= 0.78 ? p - 0.78 : p + 0.22) / 0.42;
+    final crouch = h > 0
+        ? 0.0
+        : 0.7 * _bell(g, 0.16, 0.1) + _bell(g, 0.8, 0.12);
+    final air = h > 0 ? (2 * ((p - 0.2) / 0.58) - 1).abs() : 0.0;
+    final tilt = math.sin(math.pi * t);
+    return {
+      _P.hipX: x,
+      _P.hipY: _standY - 26 * h + 9 * crouch,
+      _P.lean: 0.04 * tilt,
+      _P.headTilt: 0.1 * tilt - 0.05 * crouch,
+      _P.squash: h > 0 ? 0.13 * air * air * air : -0.15 * crouch,
+      _P.armNU: 0.55 + 2.1 * arms + 0.12 * _wave(t, 0.5) * arms,
+      _P.armNF: 0.25 + 2.75 * arms,
+      _P.armFU: -0.55 - 2.1 * arms - 0.12 * _wave(t, 0.5) * arms,
+      _P.armFF: -0.25 - 2.75 * arms,
+      _P.legNU: 0.25 + 0.5 * h + 0.55 * crouch,
+      _P.legNF: -0.05 - 0.95 * h - 0.75 * crouch,
+      _P.legFU: -0.25 - 0.5 * h - 0.55 * crouch,
+      _P.legFF: 0.05 + 0.95 * h + 0.75 * crouch,
+      _P.joy: h > 0.55 ? 1 : 0,
+      _P.eyesWide: 0.4 * crouch,
+      _P.ponySway: 0.6 * tilt,
+      _P.dust: p >= 0.78 ? math.exp(-(p - 0.78) * 12) : 0,
+    };
+  }
+
+  /// Dancing, [t] seconds in: two little bobs a beat, swaying side to side,
+  /// arms taking turns up high, eyes squeezed happy on the beat.
+  static Map<_P, double> _dancing(double t, double x) {
+    final beat = math.sin(math.pi * ((t * 2) % 1.0));
+    final side = _wave(t, 2);
+    final up = (_wave(t, 1) + 1) / 2;
+    return {
+      ..._stand(x + 6 * side),
+      _P.hipY: _standY - 3.2 * beat,
+      _P.squash: 0.05 * beat - 0.03,
+      _P.lean: 0.11 * side,
+      _P.headTilt: -0.12 * side,
+      _P.armNU: 0.45 + 2.2 * up,
+      _P.armNF: 0.9 + 2.2 * up,
+      _P.armFU: -0.45 - 2.2 * (1 - up),
+      _P.armFF: -0.9 - 2.2 * (1 - up),
+      _P.legNU: 0.1 + 0.22 * math.max(0.0, side),
+      _P.legNF: 0.02 - 0.3 * math.max(0.0, side),
+      _P.legFU: -0.1 + 0.22 * math.min(0.0, side),
+      _P.legFF: -0.02 - 0.3 * math.min(0.0, side),
+      _P.smile: 1,
+      _P.joy: beat > 0.8 ? 1 : 0,
+      _P.ponySway: side,
+      _P.ponyLift: 0.3 * beat,
+    };
+  }
+
+  /// "Hurray!", [t] seconds in: a crouch, a big star jump with her arms
+  /// flung up in a V, and on landing both fists punching the air, head
+  /// back and chest out, cheering (the pose people strike for a win the
+  /// world over, even those born blind who've never seen it).
+  static Map<_P, double> _hurray(double t, double x) {
+    final crouch = _bell(t, 0.24, 0.11) + 0.8 * _bell(t, 1.1, 0.08);
+    final air = t > 0.36 && t < 1.02
+        ? math.sin(math.pi * (t - 0.36) / 0.66)
+        : 0.0;
+    final reach = _ease(t, 0.28, 0.55);
+    final pump = _bell(t, 1.6, 0.1) + _bell(t, 2.2, 0.1);
+    final cheer = _ease(t, 0.36, 0.6);
+    return {
+      _P.hipX: x,
+      _P.hipY: _standY - 30 * air + 8 * crouch - 2 * pump,
+      _P.squash: air > 0 ? 0.1 * (1 - air) : -0.13 * crouch,
+      _P.lean: -0.07 * cheer - 0.03 * pump,
+      _P.headTilt: -0.16 * cheer + 0.05 * crouch,
+      _P.armNU: lerpDouble(-0.35, 2.45, reach)! + 0.25 * pump,
+      _P.armNF: lerpDouble(-0.2, 2.8, reach)! + 0.3 * pump,
+      _P.armFU: lerpDouble(0.35, -2.45, reach)! - 0.25 * pump,
+      _P.armFF: lerpDouble(0.2, -2.8, reach)! - 0.3 * pump,
+      // A star: legs out straight in the air.
+      _P.legNU: 0.25 + 0.45 * air + 0.5 * crouch,
+      _P.legNF: -0.05 + 0.75 * air - 0.7 * crouch,
+      _P.legFU: -0.25 - 0.45 * air - 0.5 * crouch,
+      _P.legFF: 0.05 - 0.75 * air + 0.7 * crouch,
+      _P.hands: -_ease(t, 1.05, 1.3),
+      _P.mouthOpen: cheer * (0.55 + 0.3 * pump),
+      _P.joy: air > 0.4 || pump > 0.6 ? 1 : 0,
+      _P.smile: 1,
+      _P.browUp: 0.6 * cheer,
+      _P.dust: t > 1.02 ? math.exp(-(t - 1.02) * 10) : 0,
+      _P.ponyLift: 0.5 * air,
+    };
+  }
+
+  /// Her arms folded across her middle, or wrapped round herself (low: her
+  /// head is big, so a hand up at the other shoulder would be at her chin).
+  static const _folded = <_P, double>{
+    _P.hug: 1,
+    _P.armNU: -0.12,
+    _P.armNF: -1.62,
+    _P.armFU: 0.12,
+    _P.armFF: 1.85,
+  };
+
   static final List<double> _defaults = () {
     final d = List<double>.filled(_P.values.length, 0);
     d[_P.hipX.index] = 120;
@@ -583,40 +817,48 @@ class _Stage {
     };
   }
 
-  /// The scene [kind], [sec] seconds into the four-second loop; [control] is
-  /// [StickScene.control] (or her breath), and [act] how far through a sip or
-  /// a bite she is.
+  /// The scene [kind], [life] seconds into the cycle (and so [sec] into the
+  /// four-second loop); [control] is [StickScene.control] (or her breath),
+  /// and [act] how far through a sip or a bite she is.
   static _Stage at(
     StickSceneKind kind,
-    double sec,
+    double life,
     double? control, [
     double? act,
   ]) {
+    final sec = life % 4;
     final slow = _wave(sec, 4);
     final breath = control;
     switch (kind) {
       case StickSceneKind.sadRain:
-        // Hunched under her own little rain cloud: slow heavy breaths, a
-        // sob now and then, and a tear rolling down every two seconds.
-        final burst = math.max(0.0, slow);
-        final sob = _wave(sec, 0.5) * burst * burst;
-        return _Stage.of(0xFFDDE1EE, {
+        // Sad, on a bench under her own little rain cloud. Her body says it
+        // (she sobs; she wipes her eyes; she hugs herself and rocks), and in
+        // between her face keeps saying it: brows up in the middle, eyes
+        // low, the corners of her mouth pulled down and her lip trembling,
+        // shoulders dropped, slow heavy breaths.
+        final turn = _turn(life);
+        final t = turn.t;
+        final heave = _wave(life, 6);
+        final hold = <_P, double>{
           ..._sitBench,
           _P.hipX: 84,
-          _P.hipY: 126 + 0.8 * sob,
-          _P.lean: 0.1 + 0.02 * slow,
-          _P.headTilt: 0.17 + 0.05 * sob,
+          _P.hipY: 126 + 0.5 * heave,
+          _P.lean: 0.14 + 0.015 * heave,
+          _P.headTilt: 0.2 + 0.03 * heave,
+          _P.shoulders: -0.7,
           _P.faceShift: 0.4,
           _P.armNU: 0.3,
-          _P.armNF: 1.3 + 0.05 * sob,
+          _P.armNF: 1.3,
           _P.armFU: 0.4,
           _P.armFF: 1.4,
           _P.legNF: -0.12,
           _P.legFF: -0.22,
-          _P.smile: -0.85,
-          _P.eyes: 0.85,
+          _P.smile: -0.8,
+          _P.quiver: 0.6,
+          _P.eyes: 0.68,
           _P.lookY: 1,
-          _P.tear: 1,
+          _P.lookX: _glance(life, 1, 0.35, 2.4),
+          _P.tear: 0.55,
           _P.ponySway: 0.3 * slow,
           _P.rain: 1,
           _P.rainSpan: 86,
@@ -624,7 +866,72 @@ class _Stage {
           _P.cloudDx: -46,
           _P.cloudFace: 1,
           _P.gloom: 1,
-        });
+        };
+        final Map<_P, double> move;
+        switch (turn.move) {
+          case 0:
+            // Three sobs: each a catch of breath that jerks her shoulders
+            // up, her eyes screwed shut and her mouth open, crying.
+            var sob = 0.0;
+            for (final at in const [0.15, 1.15, 2.15]) {
+              final d = t - at;
+              if (d > 0) {
+                sob = math.max(
+                  sob,
+                  1.6 * math.exp(-4 * d) * (1 - math.exp(-30 * d)),
+                );
+              }
+            }
+            move = {
+              _P.hipY: 126 - 1.6 * sob,
+              _P.shoulders: -0.3 + 1.1 * sob,
+              _P.lean: 0.2 + 0.03 * sob,
+              _P.headTilt: 0.28 - 0.08 * sob,
+              _P.armNF: 1.5,
+              _P.armFF: 1.6,
+              _P.eyes: 0,
+              _P.mouthOpen: 0.3 + 0.3 * sob,
+              _P.smile: -1,
+              _P.quiver: 1,
+              _P.tear: 1,
+            };
+          case 1:
+            // She wipes her eyes with the back of her hand, three times,
+            // then a sniff.
+            final up = _ease(t, 0.1, 0.6) * (1 - _ease(t, 2.6, 3.1));
+            final rub =
+                _wave(t - 0.6, 0.7) *
+                _ease(t, 0.5, 0.7) *
+                (1 - _ease(t, 2.4, 2.6));
+            final sniff = _bell(t, 2.85, 0.12);
+            move = {
+              _P.armNU: lerpDouble(0.3, 1.35, up)! + 0.05 * rub,
+              _P.armNF: lerpDouble(1.3, 3.35, up)! + 0.16 * rub,
+              _P.hands: -0.6 * up,
+              _P.headTilt: 0.26 + 0.04 * up,
+              _P.lean: 0.16,
+              _P.eyes: 0.68 - 0.6 * up,
+              _P.tear: 1 - 0.8 * up,
+              _P.shoulders: -0.7 + 0.9 * sniff,
+              _P.hipY: 126 - 1.2 * sniff,
+              _P.smile: -0.85,
+            };
+          default:
+            // She hugs herself and rocks, slowly, three times.
+            final rock =
+                _wave(t - 0.4, 1.0) *
+                _ease(t, 0.3, 0.6) *
+                (1 - _ease(t, 2.6, 3.0));
+            move = {
+              ..._folded,
+              _P.lean: 0.2 + 0.14 * rock,
+              _P.headTilt: 0.26 + 0.08 * rock,
+              _P.shoulders: 0.2,
+              _P.eyes: 0.35,
+              _P.ponySway: 0.6 * rock,
+            };
+        }
+        return _Stage.of(0xFFDDE1EE, _mix(hold, move, turn.k));
       case StickSceneKind.thinkBack:
         return _Stage.of(0xFFE9E8F5, {
           ..._sitBench,
@@ -723,59 +1030,55 @@ class _Stage {
           _P.weekFilled: ((sec - 0.3) / 0.45).clamp(0.0, 7.0),
         });
       case StickSceneKind.celebrate:
-        // One jump a second. She crouches to get ready (anticipation),
-        // springs up stretched, hangs at the top with her eyes squeezed
-        // happy, and lands with a squash and a puff of dust. Her arms trail
-        // the body a beat behind, and her hair a beat behind them.
-        final p = sec % 1.0;
-        double height(double q) {
-          final x = q % 1.0;
-          if (x < 0.2 || x >= 0.78) return 0;
-          final a = (x - 0.2) / 0.58;
-          return 1 - math.pow((2 * a - 1).abs(), 2.2).toDouble();
-        }
-
-        final h = height(p);
-        final arms = height(p - 0.06);
-        final g = (p >= 0.78 ? p - 0.78 : p + 0.22) / 0.42;
-        final crouch = h > 0
-            ? 0.0
-            : 0.7 * _bell(g, 0.16, 0.1) + _bell(g, 0.8, 0.12);
-        final air = h > 0 ? (2 * ((p - 0.2) / 0.58) - 1).abs() : 0.0;
-        final tilt = math.sin(math.pi * sec);
-        return _Stage.of(0xFFFFF1CC, {
-          _P.hipX: 150,
-          _P.hipY: _standY - 26 * h + 9 * crouch,
-          _P.lean: 0.04 * tilt,
-          _P.headTilt: 0.1 * tilt - 0.05 * crouch,
-          _P.squash: h > 0 ? 0.13 * air * air * air : -0.15 * crouch,
-          _P.armNU: 0.55 + 2.1 * arms + 0.12 * _wave(sec, 0.5) * arms,
-          _P.armNF: 0.25 + 2.75 * arms,
-          _P.armFU: -0.55 - 2.1 * arms - 0.12 * _wave(sec, 0.5) * arms,
-          _P.armFF: -0.25 - 2.75 * arms,
-          _P.legNU: 0.25 + 0.5 * h + 0.55 * crouch,
-          _P.legNF: -0.05 - 0.95 * h - 0.75 * crouch,
-          _P.legFU: -0.25 - 0.5 * h - 0.55 * crouch,
-          _P.legFF: 0.05 + 0.95 * h + 0.75 * crouch,
+        // Happy. She jumps for joy three times, then just beams (a smile
+        // that reaches her eyes) and sways; next time she dances, then holds
+        // the smile; then one big "hurray!" with her fists in the air.
+        final turn = _turn(life);
+        final t = turn.t;
+        // A giggle while she holds the smile: her shoulders bob, her eyes
+        // squeeze shut.
+        final giggle = _bell(t, 5.8, 0.22);
+        final hold = <_P, double>{
+          ..._stand(150),
+          _P.hipY: _standY - 0.6 * (0.5 + 0.5 * _wave(life, 2)),
+          _P.lean: 0.025 * _wave(life, 4),
+          _P.headTilt: -0.05 + 0.06 * _wave(life - 0.4, 4) + 0.08 * giggle,
+          _P.shoulders: 0.5 * giggle * _wave(t, 0.25).abs(),
+          _P.faceShift: 0.1,
+          _P.armNU: 0.35,
+          _P.armNF: 0.6,
+          _P.armFU: -0.35,
+          _P.armFF: -0.6,
           _P.smile: 1,
-          _P.joy: h > 0.55 ? 1 : 0,
-          _P.eyesWide: 0.4 * crouch,
-          _P.faceShift: 0,
-          _P.ponySway: 0.6 * tilt,
-          _P.dust: p >= 0.78 ? math.exp(-(p - 0.78) * 12) : 0,
+          _P.joy: giggle > 0.6 ? 1 : 0,
+          _P.lookX: _glance(life, 2, 0.4),
+          _P.lookY: -0.1,
+          _P.ponySway: 0.4 * _wave(life, 4),
           _P.cloudDx: 120,
           _P.sun: 1,
-          _P.sparkles: 1,
-          _P.confetti: 1,
+          _P.sparkles: 0.4,
           _P.motes: 0.6,
+        };
+        final move = switch (turn.move) {
+          0 => _jumping(math.min(t, 3.0), 150),
+          1 => {..._dancing(t, 150), _P.notes: 1.0},
+          _ => {..._hurray(t, 150), _P.confetti: 1.0},
+        };
+        return _Stage.of(0xFFFFF1CC, {
+          ..._mix(hold, move, turn.k),
+          _P.sparkles: 0.4 + 0.6 * turn.k,
         });
       case StickSceneKind.calmSit:
         // Cross-legged, eyes closed, floating up a little on each breath in
-        // and settling as she breathes out.
+        // and settling as she breathes out. Following your breath, that's
+        // all she does; on her own, now and then she takes one deep breath,
+        // or opens her eyes and looks around, smiling, or rolls her neck.
         final b = breath ?? 0.5 + 0.5 * slow;
-        return _Stage.of(0xFFE2F3EE, {
+        final hold = <_P, double>{
           _P.hipX: 120,
-          _P.hipY: 133 - 7 * b,
+          // Breathing with you, she floats up clearly; on her own, only a
+          // little, so her one deep breath stands out.
+          _P.hipY: 133 - (breath == null ? 4 : 7) * b,
           _P.faceShift: 0,
           _P.eyes: 0,
           _P.smile: 0.45,
@@ -788,190 +1091,724 @@ class _Stage {
           _P.armNF: -0.15,
           _P.armFU: -0.55,
           _P.armFF: 0.15,
+          _P.shoulders: -0.3,
           _P.aura: 1,
           _P.auraSize: b,
           _P.motes: 0.8,
           _P.sun: 0.6,
           _P.ponySway: 0.3 * slow,
           _P.ponyLift: 0.4 * b,
-        });
+        };
+        if (breath != null) return _Stage.of(0xFFE2F3EE, hold);
+        final turn = _turn(life, 3.4);
+        final t = turn.t;
+        final Map<_P, double> move;
+        switch (turn.move) {
+          case 0:
+            // One deep breath: in, a pause, and all the way out.
+            final deep = _ease(t, 0.1, 1.5) * (1 - _ease(t, 1.9, 3.4));
+            move = {
+              _P.hipY: 130 - 10 * deep,
+              _P.shoulders: -0.3 + 0.8 * deep,
+              _P.headTilt: -0.07 * deep,
+              _P.auraSize: 0.3 + 0.9 * deep,
+              _P.armNF: -0.15 - 0.25 * deep,
+              _P.armFF: 0.15 + 0.25 * deep,
+              _P.ponyLift: 0.6 * deep,
+              _P.smile: 0.55,
+            };
+          case 1:
+            // Her eyes open; she looks around her, smiling, and closes them.
+            final open = _ease(t, 0.2, 0.5) * (1 - _ease(t, 2.8, 3.2));
+            final look = _wave(t - 0.6, 2.2) * _ease(t, 0.5, 0.9);
+            move = {
+              _P.eyes: open,
+              _P.lookX: 0.8 * look,
+              _P.headTurn: 0.25 * look,
+              _P.smile: 0.45 + 0.3 * open,
+              _P.browUp: 0.3 * open,
+            };
+          default:
+            // A slow roll of her neck, one way and then the other.
+            final roll = _wave(t, 3.2);
+            move = {
+              _P.headTilt: 0.2 * roll,
+              _P.lean: 0.04 * roll,
+              _P.ponySway: 1.2 * roll,
+              _P.shoulders: -0.6,
+              _P.smile: 0.5,
+            };
+        }
+        return _Stage.of(0xFFE2F3EE, _mix(hold, move, turn.k));
       case StickSceneKind.okayStand:
-        // Rocking gently from foot to foot, then a small, easy shrug.
-        final w = _wave(sec, 4);
-        final shrug = _bell(sec, 2.1, 0.32);
-        return _Stage.of(0xFFF1EFE7, {
-          ..._stand(150 + 2.5 * w),
-          _P.hipY: _standY - 1.5 * shrug,
-          _P.lean: 0.035 * w,
+        // Okay: at ease, weight on one foot, a small easy smile, glancing
+        // about. Now and then she rocks on her heels, hums to herself with a
+        // nod of her head, or gives a small shrug: fine, really.
+        final turn = _turn(life);
+        final t = turn.t;
+        final w = _wave(life, 6);
+        final hold = <_P, double>{
+          ..._stand(150 + 2 * w),
+          _P.lean: 0.03 * w,
           _P.legNU: 0.1 + 0.05 * w,
           _P.legFU: -0.1 + 0.05 * w,
-          _P.headTilt: -0.04 * w + 0.18 * shrug,
+          _P.headTilt: -0.04 * w,
           _P.faceShift: 0.2,
-          _P.headTurn: 0.4 * _wave(sec - 0.4, 4) * (1 - shrug),
-          _P.smile: 0.3 + 0.1 * shrug,
-          _P.eyesWide: 0.5 * shrug,
-          _P.lookX: 0.5 * w - 0.6 * shrug,
-          _P.armNU: 0.3 + 0.45 * shrug,
-          _P.armNF: 0.6 + 1.6 * shrug,
-          _P.armFU: -0.3 - 0.45 * shrug,
-          _P.armFF: -0.6 - 1.6 * shrug,
+          _P.headTurn: 0.3 * _wave(life - 1, 8),
+          _P.smile: 0.32,
+          _P.lookX: _glance(life, 3, 0.6),
+          _P.armNU: 0.3,
+          _P.armNF: 0.6,
+          _P.armFU: -0.3,
+          _P.armFF: -0.6,
           _P.sun: 0.7,
           _P.cloud: 0.55,
           _P.cloudDx: -82,
-          _P.ponySway: w + 0.8 * shrug,
-        });
+          _P.ponySway: w,
+        };
+        final Map<_P, double> move;
+        switch (turn.move) {
+          case 0:
+            // Up onto her toes and back, three times.
+            final rise = t < 3 ? 0.5 - 0.5 * math.cos(2 * math.pi * t) : 0.0;
+            move = {
+              _P.hipY: _standY - 2.4 * rise,
+              _P.lean: -0.03 * rise,
+              _P.headTilt: -0.05 * rise,
+              _P.armNU: 0.15,
+              _P.armNF: 0.3,
+              _P.armFU: -0.15,
+              _P.armFF: -0.3,
+              _P.smile: 0.4,
+              _P.lookY: -0.3,
+            };
+          case 1:
+            // Humming to herself, nodding along.
+            final nod = _wave(t, 1);
+            move = {
+              _P.headTilt: 0.09 * nod,
+              _P.lean: 0.025 * nod,
+              _P.ponySway: nod,
+              _P.smile: 0.5,
+              _P.eyes: 0.55,
+              _P.notes: 0.8,
+            };
+          default:
+            // A small shrug, palms up: "not bad".
+            final shrug = _bell(t, 1.3, 0.45);
+            move = {
+              _P.shoulders: shrug,
+              _P.armNU: 0.3 + 0.45 * shrug,
+              _P.armNF: 0.6 + 1.6 * shrug,
+              _P.armFU: -0.3 - 0.45 * shrug,
+              _P.armFF: -0.6 - 1.6 * shrug,
+              _P.hands: shrug,
+              _P.headTilt: 0.18 * shrug,
+              _P.headTurn: 0,
+              _P.eyesWide: 0.4 * shrug,
+              _P.browUp: 0.7 * shrug,
+              _P.smile: 0.3 + 0.15 * shrug,
+              _P.lookX: -0.6 * shrug,
+              _P.ponySway: 0.8 * shrug,
+            };
+        }
+        return _Stage.of(0xFFF1EFE7, _mix(hold, move, turn.k));
       case StickSceneKind.tiredNod:
-        // Her eyes close and her head sinks as a sleepy bubble grows... then
-        // she jerks awake, eyes wide, the bubble pops, and it starts again.
-        final asleep = sec < 3.1;
-        final droop = asleep ? Curves.easeIn.transform(sec / 3.1) : 0.0;
-        final jolt = _decay(sec, 3.1, 0.9);
-        return _Stage.of(0xFFD6D8EE, {
+        // Tired, on a bench under the moon: heavy lids, shadows under her
+        // eyes, slow blinks, her head drooping. Now and then a huge yawn and
+        // a stretch; or she rubs her eyes; or her head nods... and nods...
+        // and she jerks awake.
+        final turn = _turn(life, 3.6);
+        final t = turn.t;
+        final hold = <_P, double>{
           ..._sitBench,
-          _P.lean: 0.16 + 0.12 * droop - 0.06 * jolt,
-          _P.headTilt: 0.05 + 0.5 * droop - 0.2 * jolt,
-          _P.hipY: 126 - 2 * jolt,
-          _P.eyes: asleep ? 1 - _ease(sec, 0.2, 2.2) : 1,
-          _P.eyesWide: jolt,
-          _P.mouthOpen: asleep ? 0.2 * droop : 0.3 * jolt,
+          _P.lean: 0.18 + 0.01 * slow,
+          _P.headTilt: 0.16 + 0.03 * _wave(life, 6),
+          _P.shoulders: -0.6,
+          _P.eyes: 0.42,
+          _P.bags: 1,
+          _P.smile: -0.15,
+          _P.lookY: 0.4,
           _P.armNU: 0.4,
           _P.armNF: 1.2,
           _P.armFU: 0.3,
           _P.armFF: 1.1,
-          _P.smile: -0.15,
-          _P.napBubble: asleep
-              ? _ease(sec, 1.2, 3.0) * (0.9 + 0.1 * _wave(sec, 0.8))
-              : 0,
-          _P.pop: _decay(sec, 3.1, 0.35),
-          _P.zzz: droop,
+          _P.zzz: 0.3,
           _P.moon: 1,
           _P.stars: 1,
           _P.ponySway: 0.3 * slow,
-        });
+        };
+        final Map<_P, double> move;
+        switch (turn.move) {
+          case 0:
+            // A huge yawn, stretching her arms up.
+            final yawn = _bell(t, 1.6, 0.6);
+            move = {
+              _P.hipY: 126 - 1.5 * yawn,
+              _P.lean: 0.12 - 0.12 * yawn,
+              _P.headTilt: 0.1 - 0.3 * yawn,
+              _P.shoulders: -0.6 + 1.3 * yawn,
+              _P.armNU: 0.4 + 2.3 * yawn,
+              _P.armNF: 1.2 + 1.9 * yawn,
+              _P.armFU: 0.3 - 2.6 * yawn,
+              _P.armFF: 1.1 - 4.1 * yawn,
+              _P.hands: yawn,
+              _P.mouthOpen: yawn,
+              _P.eyes: 0.42 * (1 - yawn),
+              _P.squash: 0.04 * yawn,
+            };
+          case 1:
+            // Rubbing her eyes with her fists, round and round.
+            final up = _ease(t, 0.1, 0.55) * (1 - _ease(t, 2.6, 3.1));
+            final c = 2 * math.pi * t / 0.8;
+            final round = _ease(t, 0.5, 0.7) * (1 - _ease(t, 2.4, 2.6));
+            move = {
+              _P.armNU: lerpDouble(0.4, 1.35, up)! + 0.07 * math.sin(c) * round,
+              _P.armNF: lerpDouble(1.2, 3.35, up)! + 0.15 * math.cos(c) * round,
+              _P.armFU:
+                  lerpDouble(0.3, 1.15, up)! + 0.07 * math.sin(c + 1) * round,
+              _P.armFF:
+                  lerpDouble(1.1, 3.25, up)! + 0.15 * math.cos(c + 1) * round,
+              _P.hands: -0.7 * up,
+              _P.eyes: 0.42 * (1 - up),
+              _P.headTilt: 0.12 + 0.06 * up,
+              _P.lean: 0.2,
+              _P.smile: -0.3,
+            };
+          default:
+            // Three nods, each deeper; on the last a sleepy bubble swells
+            // at her nose, and she jerks awake.
+            var droop = 0.0;
+            for (final (a, b, d) in const [
+              (0.0, 0.9, 0.35),
+              (1.05, 2.0, 0.65),
+              (2.15, 3.1, 1.0),
+            ]) {
+              if (t < a) continue;
+              final sink = Curves.easeIn.transform(
+                ((t - a) / (b - a)).clamp(0.0, 1.0),
+              );
+              droop = math.max(
+                droop,
+                d * sink * (t < b ? 1 : math.exp(-(t - b) * 10)),
+              );
+            }
+            final jolt = _decay(t, 3.1, 0.9);
+            move = {
+              _P.lean: 0.16 + 0.14 * droop - 0.06 * jolt,
+              _P.headTilt: 0.05 + 0.5 * droop - 0.2 * jolt,
+              _P.hipY: 126 - 2 * jolt,
+              _P.shoulders: -0.6 + 0.9 * jolt,
+              _P.eyes: t < 3.1
+                  ? 0.42 * (1 - (droop / 0.35).clamp(0.0, 1.0))
+                  : 1,
+              _P.eyesWide: jolt,
+              _P.mouthOpen: t < 3.1 ? 0.2 * droop : 0.3 * jolt,
+              _P.napBubble: t > 2.15 && t < 3.1
+                  ? _ease(t, 2.3, 3.0) * (0.9 + 0.1 * _wave(t, 0.8))
+                  : 0,
+              _P.pop: _decay(t, 3.1, 0.35),
+              _P.zzz: droop,
+            };
+        }
+        return _Stage.of(0xFFD6D8EE, _mix(hold, move, turn.k));
       case StickSceneKind.moodySwing:
-        // Up and down with the weather over her.
-        final up = (slow + 1) / 2;
+        // Moody: a cloud slides over the sun and her mood goes with it. She
+        // sighs, slumps and scuffs the ground, then sulks: arms folded,
+        // pouting, looking away. It slides off and she perks up, smiling at
+        // the sun; then it threatens to come back and she shrugs, rolling
+        // her eyes. Each mood stays on her face until the next.
+        final turn = _turn(life);
+        final t = turn.t;
+        final over = switch (turn.move) {
+          0 => _ease(t, 0.2, 3.0),
+          1 => 1 - _ease(t, 0.2, 3.0),
+          _ => 0.5 * _ease(t, 0.2, 1.4) * (1 - _ease(t, 1.8, 3.0)),
+        };
+        final up = 1 - over;
+        final sulky = <_P, double>{
+          ..._stand(150),
+          ..._folded,
+          _P.lean: 0.02,
+          _P.headTilt: 0.16,
+          _P.headTurn: -0.25,
+          _P.shoulders: -0.4,
+          _P.smile: -0.45,
+          _P.press: 0.6,
+          _P.brow: 0.25,
+          _P.eyes: 0.72,
+          _P.lookX: -0.7,
+          _P.lookY: 0.3,
+        };
+        final sunny = <_P, double>{
+          ..._stand(150),
+          _P.lean: 0,
+          _P.headTilt: -0.08,
+          _P.headTurn: 0,
+          _P.shoulders: 0,
+          _P.smile: 0.65,
+          _P.press: 0,
+          _P.brow: 0,
+          _P.eyes: 1,
+          _P.lookX: 0.4 * _glance(life, 8, 1),
+          _P.lookY: -0.4,
+          _P.hug: 0,
+          _P.armNU: 0.3,
+          _P.armNF: 0.6,
+          _P.armFU: -0.3,
+          _P.armFF: -0.6,
+        };
+        final meh = <_P, double>{
+          ...sunny,
+          _P.lean: 0.01,
+          _P.headTilt: 0.06,
+          _P.headTurn: 0.1,
+          _P.shoulders: -0.1,
+          _P.smile: -0.05,
+          _P.press: 0.3,
+          _P.brow: 0.1,
+          _P.eyes: 0.82,
+          _P.lookX: 0.6,
+          _P.lookY: 0.1,
+          _P.armNU: 0.2,
+          _P.armNF: 0.35,
+          _P.armFU: -0.2,
+          _P.armFF: -0.35,
+        };
+        final holds = [sulky, sunny, meh];
+        // From the last mood to this one, over the move.
+        final base = _mix(
+          holds[(turn.move + 2) % 3],
+          holds[turn.move],
+          _ease(t, 0.2, 3.0),
+        );
+        final Map<_P, double> move;
+        switch (turn.move) {
+          case 0:
+            // A sigh, a slump, and a scuff at the ground.
+            final kick = _bell(t, 2.2, 0.18);
+            move = {
+              _P.shoulders: -0.9 + 0.8 * _bell(t, 0.8, 0.3),
+              _P.headTilt: 0.1 + 0.18 * _ease(t, 0.8, 1.6),
+              _P.mouthOpen: 0.22 * _bell(t, 1.1, 0.25),
+              _P.legNU: 0.1 + 0.5 * kick,
+              _P.legNF: 0.02 + 0.35 * kick,
+              _P.lean: 0.02 - 0.05 * kick,
+              _P.dust: 0.6 * _bell(t, 2.4, 0.12),
+              _P.smile: -0.5,
+              _P.lookY: 0.8,
+            };
+          case 1:
+            // Perking up: two little bounces, face up to the sun.
+            final bounce = _bell(t, 1.3, 0.14) + _bell(t, 1.9, 0.14);
+            move = {
+              _P.hipY: _standY - 4 * bounce,
+              _P.squash: 0.05 * bounce,
+              _P.headTilt: -0.15,
+              _P.lookY: -0.8,
+              _P.smile: 0.85,
+              _P.browUp: 0.5,
+              _P.armNU: 0.5 + 0.3 * bounce,
+              _P.armNF: 0.9 + 0.5 * bounce,
+              _P.armFU: -0.5 - 0.3 * bounce,
+              _P.armFF: -0.9 - 0.5 * bounce,
+            };
+          default:
+            // A shrug, and her eyes roll up and over.
+            final shrug = _bell(t, 1.6, 0.5);
+            final roll = _ease(t, 0.4, 1.4);
+            move = {
+              _P.shoulders: shrug,
+              _P.armNU: 0.25 + 0.5 * shrug,
+              _P.armNF: 0.5 + 1.5 * shrug,
+              _P.armFU: -0.25 - 0.5 * shrug,
+              _P.armFF: -0.5 - 1.5 * shrug,
+              _P.hands: shrug,
+              _P.headTilt: 0.15 * shrug,
+              _P.lookY: -math.sin(math.pi * roll),
+              _P.lookX: -0.9 * math.cos(math.pi * roll),
+              _P.smile: -0.1,
+              _P.press: 0.5,
+              _P.browUp: 0.4 * shrug,
+            };
+        }
         return _Stage(
           _Stage.of(0, {
-            ..._stand(150),
-            _P.hipY: _standY - 1.5 * up,
+            ..._mix(base, move, turn.k),
             _P.faceShift: 0.2,
-            _P.headTilt: 0.14 * (1 - up),
-            _P.smile: 0.75 * slow,
-            _P.eyes: 0.75 + 0.25 * up,
-            _P.armNU: 0.3 + 0.6 * up,
-            _P.armNF: 0.6 + 1.9 * up,
-            _P.armFU: -0.3 - 0.6 * up,
-            _P.armFF: -0.6 - 1.9 * up,
-            _P.lookY: 0.8 - 1.6 * up,
             _P.sun: 0.95,
             _P.cloud: 0.95,
-            _P.cloudFace: 1 - up,
+            _P.cloudFace: over,
             _P.gloom: 0.45,
-            _P.cloudDx: -98 + 62 * up,
-            _P.rain: math.max(0.0, 0.4 - up) * 1.2,
+            _P.cloudDx: -36 - 62 * over,
+            _P.rain: math.max(0.0, over - 0.6) * 1.2,
             _P.rainSpan: 56,
             _P.ponySway: slow,
           }).v,
           Color.lerp(const Color(0xFFE4E4F2), const Color(0xFFFFF0D2), up)!,
         );
       case StickSceneKind.anxiousFidget:
-        // Pacing, trembling, wringing her hands, eyes darting about, a
-        // tangle of worry over her head and her heart racing.
-        final jit = _wave(sec, 0.12);
-        final step = _wave(sec, 1);
-        return _Stage.of(0xFFE4EFEB, {
-          _P.hipX: 140 + 10 * slow + 0.6 * jit,
-          _P.hipY: _standY - 1.2 * step.abs(),
-          _P.lean: 0.04,
-          _P.headTilt: 0.06 + 0.025 * jit,
-          _P.faceShift: 0.55,
+        // Anxious. She trembles all over; she fidgets, wringing her hands
+        // and tapping her foot; she paces, glancing back over her shoulder.
+        // In between she freezes, tense, and her face carries it: brows up
+        // and pinched together, eyes wide and darting, lips stretched tight,
+        // shoulders up by her ears, breath quick and shallow, heart racing.
+        final turn = _turn(life);
+        final t = turn.t;
+        final tremble = _wave(life, 0.1);
+        final hold = <_P, double>{
+          ..._stand(140),
+          _P.hipX: 140 + 0.25 * tremble,
+          _P.lean: 0.03,
+          _P.headTilt: 0.06 + 0.01 * tremble,
+          _P.faceShift: 0.4,
+          _P.shoulders: 0.75,
           _P.armNU: 0.45,
-          _P.armNF: 2.9 + 0.18 * jit,
+          _P.armNF: 2.9,
           _P.armFU: 0.25,
-          _P.armFF: 3.0 - 0.18 * jit,
-          _P.legNU: 0.18 * step,
-          _P.legNF: 0.18 * step - 0.08,
-          _P.legFU: -0.18 * step,
-          _P.legFF: -0.18 * step - 0.08,
-          _P.smile: -0.55,
-          _P.eyesWide: 1,
-          _P.lookX: _wave(sec, 0.8) > 0 ? 0.9 : -0.9,
-          _P.headTurn: 0.3 * (3 * _wave(sec - 0.05, 0.8)).clamp(-1.0, 1.0),
-          _P.lookY: -0.2,
-          _P.scribble: 1,
-          _P.sweat: 1,
+          _P.armFF: 3.0,
+          _P.smile: -0.35,
+          _P.worry: 1,
+          _P.eyesWide: 0.85,
+          _P.lookX: _glance(life, 4, 0.9, 0.8),
+          _P.lookY: -0.15,
+          _P.headTurn: 0.12 * _glance(life, 5, 1),
+          _P.pant: 1,
           _P.glow: 1,
           _P.glowHot: 1,
-          _P.ponySway: jit,
-        });
+          _P.scribble: 0.55,
+          _P.sweat: 0.4,
+          _P.ponySway: 0.2 * tremble,
+        };
+        final Map<_P, double> move;
+        switch (turn.move) {
+          case 0:
+            // Trembling all over, hugging herself, knees together.
+            final shake = _wave(t, 0.09);
+            final knock = _wave(t + 0.02, 0.11);
+            move = {
+              ..._folded,
+              _P.hipX: 140 + 1.7 * shake,
+              _P.lean: 0.05 + 0.04 * shake,
+              _P.headTilt: 0.1 + 0.045 * _wave(t + 0.03, 0.09),
+              _P.shoulders: 1,
+              // Her knees knock together.
+              _P.legNU: -0.04 + 0.035 * knock,
+              _P.legNF: 0.1,
+              _P.legFU: 0.04 - 0.035 * knock,
+              _P.legFF: -0.1,
+              _P.eyesWide: 1,
+              _P.smile: -0.5,
+              _P.sweat: 1,
+              _P.scribble: 1,
+              _P.ponySway: 0.6 * shake,
+            };
+          case 1:
+            // Wringing her hands, tapping her foot, biting her lip, eyes
+            // flicking about.
+            final wring = _wave(t, 0.36);
+            final tap = math.max(0.0, _wave(t, 0.5));
+            move = {
+              _P.armNU: 0.5 + 0.06 * wring,
+              _P.armNF: 2.9 + 0.22 * wring,
+              _P.armFU: 0.3 - 0.06 * wring,
+              _P.armFF: 3.0 - 0.22 * wring,
+              _P.legNU: 0.1 + 0.16 * tap,
+              _P.legNF: 0.02 - 0.06 * tap,
+              _P.press: 0.7,
+              _P.smile: -0.4,
+              _P.lookX: _glance(life, 6, 1, 0.4),
+              _P.headTurn: 0.3 * _glance(life, 7, 1, 0.8),
+              _P.scribble: 1,
+              _P.sweat: 0.8,
+            };
+          default:
+            // Pacing away and back, fidgeting, glancing over her shoulder.
+            final step = _wave(t, 1);
+            final jit = _wave(t, 0.12);
+            move = {
+              _P.hipX: 140 - 16 * math.sin(math.pi * (t / 3.2).clamp(0.0, 1.0)),
+              _P.hipY: _standY - 1.2 * step.abs(),
+              _P.legNU: 0.18 * step,
+              _P.legNF: 0.18 * step - 0.08,
+              _P.legFU: -0.18 * step,
+              _P.legFF: -0.18 * step - 0.08,
+              _P.armNF: 2.9 + 0.18 * jit,
+              _P.armFF: 3.0 - 0.18 * jit,
+              _P.headTurn: 0.35 * (3 * _wave(t - 0.05, 0.8)).clamp(-1.0, 1.0),
+              _P.lookX: _wave(t, 0.8) > 0 ? 0.9 : -0.9,
+              _P.sweat: 1,
+              _P.scribble: 1,
+              _P.ponySway: jit,
+            };
+        }
+        return _Stage.of(0xFFE4EFEB, _mix(hold, move, turn.k));
       case StickSceneKind.angryStomp:
-        // One stomp a second: knee up (the wind-up), held for a beat, then
-        // SLAM: the ground shakes, dust flies and steam shoots out of her
-        // ears.
-        final p = sec % 1.0;
-        final lift = p < 0.42
-            ? Curves.easeOut.transform(p / 0.42)
-            : p < 0.52
-            ? 1.0
-            : p < 0.6
-            ? 1 - Curves.easeIn.transform((p - 0.52) / 0.08)
-            : 0.0;
-        final slam = p >= 0.6 ? math.exp(-(p - 0.6) * 9) : 0.0;
-        final fists = _wave(sec, 0.2);
-        return _Stage.of(0xFFFBE1DB, {
+        // Angry. Three stomps (knee up, held for a beat, then SLAM: the
+        // ground shakes and dust flies); then she shakes her fists; then
+        // folds her arms with a "hmph", chin up, turning away, tapping her
+        // foot. In between she seethes: leaning in, fists clenched, brows
+        // down hard, lips pressed thin, red in the face, breathing hard.
+        final turn = _turn(life);
+        final t = turn.t;
+        final huff = _wave(life, 1.5);
+        final hold = <_P, double>{
           ..._stand(140),
-          _P.hipY: _standY - 3 * lift + 2.5 * slam,
-          _P.squash: 0.04 * lift - 0.12 * slam,
-          _P.faceShift: 0.55,
-          _P.lean: 0.06 - 0.05 * lift + 0.04 * slam,
-          _P.headTilt: 0.14 - 0.08 * lift + 0.06 * slam,
+          _P.hipY: _standY - 0.6 * (0.5 + 0.5 * huff),
+          _P.lean: 0.1,
+          _P.headTilt: 0.14,
+          _P.faceShift: 0.5,
+          _P.shoulders: 0.35 + 0.25 * huff,
+          _P.hands: -1,
+          _P.armNU: -0.15,
+          _P.armNF: 0.25,
+          _P.armFU: 0.25,
+          _P.armFF: -0.25,
           _P.brow: 1,
-          _P.hot: 0.7 + 0.3 * slam,
-          _P.smile: -1,
-          _P.armNU: -0.2 + 0.05 * fists - 0.15 * lift,
-          _P.armNF: 0.35 + 0.12 * fists,
-          _P.armFU: 0.3 - 0.05 * fists + 0.15 * lift,
-          _P.armFF: -0.3 - 0.12 * fists,
-          _P.legNU: 0.1 + 1.3 * lift,
-          _P.legNF: 0.02 - 0.15 * lift,
-          _P.steam: 0.55 + 0.45 * slam,
+          _P.press: 1,
+          _P.smile: -0.6,
+          _P.hot: 0.65,
+          _P.lookX: 0.4,
+          _P.steam: 0.25 * (0.5 + 0.5 * huff),
           _P.vein: 1,
-          _P.dust: slam,
-          _P.shake: slam,
-          _P.ponySway: fists,
-        });
+          _P.ponySway: 0.2 * huff,
+        };
+        final Map<_P, double> move;
+        switch (turn.move) {
+          case 0:
+            final p = math.min(t, 3.0) % 1.0;
+            final lift = p < 0.42
+                ? Curves.easeOut.transform(p / 0.42)
+                : p < 0.52
+                ? 1.0
+                : p < 0.6
+                ? 1 - Curves.easeIn.transform((p - 0.52) / 0.08)
+                : 0.0;
+            final slam = p >= 0.6 ? math.exp(-(p - 0.6) * 9) : 0.0;
+            final fists = _wave(t, 0.2);
+            move = {
+              _P.hipY: _standY - 3 * lift + 2.5 * slam,
+              _P.squash: 0.04 * lift - 0.12 * slam,
+              _P.lean: 0.06 - 0.05 * lift + 0.04 * slam,
+              _P.headTilt: 0.14 - 0.08 * lift + 0.06 * slam,
+              _P.hot: 0.7 + 0.3 * slam,
+              _P.smile: -1,
+              _P.press: 0,
+              _P.armNU: -0.2 + 0.05 * fists - 0.15 * lift,
+              _P.armNF: 0.35 + 0.12 * fists,
+              _P.armFU: 0.3 - 0.05 * fists + 0.15 * lift,
+              _P.armFF: -0.3 - 0.12 * fists,
+              _P.legNU: 0.1 + 1.3 * lift,
+              _P.legNF: 0.02 - 0.15 * lift,
+              _P.steam: 0.55 + 0.45 * slam,
+              _P.dust: slam,
+              _P.shake: slam,
+              _P.ponySway: fists,
+            };
+          case 1:
+            // Both fists up, shaking with it, three times.
+            final up = _ease(t, 0.1, 0.4) * (1 - _ease(t, 2.9, 3.3));
+            final shake = _wave(t, 0.08) * up;
+            final pump = math.max(0.0, _wave(t - 0.2, 1.0)) * up;
+            move = {
+              _P.armNU:
+                  lerpDouble(-0.15, 0.75, up)! + 0.05 * shake + 0.15 * pump,
+              _P.armNF: lerpDouble(0.25, 2.7, up)! + 0.08 * shake,
+              _P.armFU:
+                  lerpDouble(0.25, 0.55, up)! - 0.05 * shake + 0.12 * pump,
+              _P.armFF: lerpDouble(-0.25, 2.5, up)! - 0.08 * shake,
+              _P.hipY: _standY - 1.5 * pump,
+              _P.lean: 0.14 + 0.03 * pump,
+              _P.press: 0,
+              _P.smile: -1,
+              _P.steam: 0.5 + 0.5 * pump,
+              _P.hot: 0.8 + 0.2 * pump,
+              _P.ponySway: 0.5 * shake,
+            };
+          default:
+            // "Hmph": arms folded, chin up, turning away, foot tapping.
+            final hmph = _bell(t, 0.6, 0.15);
+            final tap = t > 1.0 && t < 3.0
+                ? math.max(0.0, _wave(t - 1.0, 0.5))
+                : 0.0;
+            move = {
+              ..._folded,
+              _P.hands: 0,
+              _P.headTilt: -0.12,
+              _P.headTurn: -0.55,
+              _P.lean: -0.03,
+              _P.eyes: 0.45,
+              _P.lookX: -0.8,
+              _P.shoulders: 0.5 - 0.7 * hmph,
+              _P.legNU: 0.1 + 0.12 * tap,
+              _P.legNF: 0.02 - 0.06 * tap,
+              _P.smile: -0.7,
+              _P.steam: 0.15,
+            };
+        }
+        return _Stage.of(0xFFFBE1DB, _mix(hold, move, turn.k));
       case StickSceneKind.weatherSick:
-        // Bundled in a blanket, shivering, a thermometer in her mouth...
-        // then "ah... ah... CHOO!"
-        final shiver = _wave(sec, 0.16);
-        final ah = sec < 2.85 ? _ease(sec, 2.0, 2.8) : 0.0;
-        final choo = _decay(sec, 2.85, 0.9);
-        return _Stage.of(0xFFE0E7EF, {
+        // Under the weather: bundled in a blanket on a bench, a thermometer
+        // in her mouth, droopy-eyed, shivering a little. Now and then "ah...
+        // ah... CHOO!"; or a fit of big shivers, teeth chattering; or three
+        // coughs.
+        final turn = _turn(life, 3.3);
+        final t = turn.t;
+        final shiver = _wave(life, 0.16);
+        final hold = <_P, double>{
           ..._sitBench,
-          _P.hipX: 100 + 0.5 * shiver,
-          _P.lean: 0.18 - 0.14 * ah + 0.2 * choo,
-          _P.headTilt: 0.16 - 0.32 * ah + 0.3 * choo,
+          _P.hipX: 100 + 0.25 * shiver,
+          _P.lean: 0.18,
+          _P.headTilt: 0.16,
+          _P.shoulders: 0.4,
           _P.armNU: 0.3,
           _P.armNF: -1.2,
           _P.armFU: 0.4,
           _P.armFF: -1.0,
           _P.blanket: 1,
-          _P.thermo: 1 - math.max(ah, choo),
-          _P.smile: -0.4,
-          _P.eyes: (0.6 - 0.5 * ah) * (1 - 0.9 * choo),
-          _P.mouthOpen: 0.55 * ah + 0.45 * choo,
-          _P.achoo: choo,
+          _P.thermo: 1,
+          _P.smile: -0.35,
+          _P.eyes: 0.55,
+          _P.bags: 0.6,
           _P.redNose: 1,
           _P.hot: 0.2,
+          _P.lookY: 0.3,
           _P.cloud: 0.9,
           _P.cloudDx: -14,
           _P.cloudFace: 0.6,
           _P.gloom: 0.6,
           _P.rain: 0.3,
           _P.rainSpan: 70,
-          _P.ponySway: 0.2 * slow + 0.6 * choo,
-        });
+          _P.ponySway: 0.2 * slow,
+        };
+        final Map<_P, double> move;
+        switch (turn.move) {
+          case 0:
+            // "Ah... ah... CHOO!"
+            final ah = t < 2.0 ? _ease(t, 0.3, 1.9) : 0.0;
+            final hitch = _bell(t, 0.9, 0.08) + _bell(t, 1.5, 0.08);
+            final choo = _decay(t, 2.0, 0.9);
+            move = {
+              // "Ah... ah...": a big breath in, head going back, shoulders
+              // rising; "CHOO!": everything jerks forward.
+              _P.lean: 0.18 - 0.14 * ah + 0.28 * choo,
+              _P.headTilt: 0.16 - 0.36 * ah + 0.36 * choo - 0.05 * hitch,
+              _P.hipY: 126 - 1.4 * ah - 0.8 * hitch + 1.2 * choo,
+              _P.shoulders: 0.4 + 0.5 * ah - 0.3 * choo,
+              _P.thermo: 1 - (2.0 * math.max(ah, choo)).clamp(0.0, 1.0),
+              _P.eyes: (0.6 - 0.5 * ah) * (1 - 0.9 * choo),
+              _P.mouthOpen: 0.55 * ah + 0.45 * choo,
+              _P.achoo: choo,
+              _P.ponySway: 0.6 * choo,
+            };
+          case 1:
+            // A fit of shivers, teeth chattering.
+            final big =
+                _wave(t, 0.12) * _ease(t, 0.1, 0.4) * (1 - _ease(t, 2.8, 3.2));
+            move = {
+              _P.hipX: 100 + 2.2 * big,
+              _P.lean: 0.22 + 0.04 * big,
+              _P.headTilt: 0.2 + 0.06 * _wave(t + 0.03, 0.12),
+              _P.shoulders: 0.95,
+              _P.thermo: 0,
+              _P.eyes: 0.35,
+              _P.mouthOpen: 0.14 * (0.5 + 0.5 * _wave(t, 0.12)),
+              _P.worry: 0.4,
+              _P.ponySway: 0.5 * big,
+            };
+          default:
+            // A coughing fit: hunched over, three coughs, each one jerking
+            // her forward with her eyes screwed up, and a slow recovery.
+            var cough = 0.0;
+            for (final at in const [0.4, 1.35, 2.3]) {
+              cough = math.max(cough, _decay(t, at, 0.9));
+            }
+            move = {
+              _P.lean: 0.28 + 0.22 * cough,
+              _P.headTilt: 0.22 + 0.2 * cough,
+              _P.hipY: 126 - 1.6 * cough,
+              _P.shoulders: 0.75 + 0.25 * cough,
+              _P.thermo: 0,
+              _P.eyes: 0.45 * (1 - 0.85 * cough),
+              _P.mouthOpen: 0.5 * cough,
+              _P.puff: cough,
+            };
+        }
+        return _Stage.of(0xFFE0E7EF, _mix(hold, move, turn.k));
+      case StickSceneKind.hello:
+        // Before you've said how you feel: she waves hello, three waves;
+        // then tips her head, curious, rocking on her toes; then bounces,
+        // hands together, keen to hear. In between she just smiles at you.
+        final turn = _turn(life, 3.0);
+        final t = turn.t;
+        final w = _wave(life, 6);
+        final hold = <_P, double>{
+          ..._stand(146 + 1.5 * w),
+          _P.lean: 0.02 * w,
+          _P.headTilt: -0.05 + 0.04 * _wave(life - 1, 6),
+          _P.faceShift: 0.05,
+          _P.armNU: 0.3,
+          _P.armNF: 0.5,
+          _P.armFU: -0.3,
+          _P.armFF: -0.5,
+          _P.smile: 0.62,
+          _P.lookX: 0.25 * _glance(life, 9, 1),
+          _P.lookY: -0.05,
+          _P.ponySway: 0.6 * w,
+          _P.sun: 0.9,
+          _P.cloud: 0.4,
+          _P.cloudDx: 70,
+          _P.motes: 0.4,
+        };
+        final Map<_P, double> move;
+        switch (turn.move) {
+          case 0:
+            // Three waves, her hand up high, swinging from the elbow.
+            final wave =
+                _wave(t - 0.45, 0.75) *
+                _ease(t, 0.35, 0.55) *
+                (1 - _ease(t, 2.6, 2.9));
+            move = {
+              _P.armNU: 2.25,
+              _P.armNF: 2.95 + 0.45 * wave,
+              _P.hands: 1,
+              _P.headTilt: -0.12,
+              _P.smile: 0.95,
+              _P.browUp: 0.6,
+              _P.hipY: _standY - 0.8 * wave.abs(),
+            };
+          case 1:
+            // Head on one side, leaning in, up on her toes: "and you?"
+            final rock =
+                math.max(0.0, _wave(t - 0.6, 1.2)) * _ease(t, 0.5, 0.8);
+            move = {
+              _P.headTilt: -0.24,
+              _P.lean: 0.07,
+              _P.browUp: 0.9,
+              _P.smile: 0.55,
+              _P.armNU: -0.15,
+              _P.armNF: -0.5,
+              _P.armFU: 0.15,
+              _P.armFF: 0.5,
+              _P.hipY: _standY - 1.6 * rock,
+            };
+          default:
+            // Three little bounces, hands together at her chest.
+            final b = t < 2.4 ? math.sin(math.pi * t / 0.8).abs() : 0.0;
+            move = {
+              _P.hug: 1,
+              _P.hipY: _standY - 5 * b,
+              _P.squash: 0.06 * b - 0.03,
+              _P.armNU: 0.2,
+              _P.armNF: -1.92,
+              _P.armFU: -0.2,
+              _P.armFF: 1.92,
+              _P.smile: 1,
+              _P.joy: b > 0.7 ? 1 : 0,
+              _P.ponyLift: 0.4 * b,
+            };
+        }
+        return _Stage.of(0xFFFFF0D9, _mix(hold, move, turn.k));
       case StickSceneKind.reachThink:
         return _Stage.of(0xFFFFF2D6, {
           ..._stand(110),
@@ -1436,32 +2273,11 @@ class _Stage {
           _P.sun: 0.7,
         });
       case StickSceneKind.dance:
-        // Two little bobs a beat, swaying side to side, arms taking turns
-        // up high, eyes squeezed happy on the beat.
-        final beat = math.sin(math.pi * ((sec * 2) % 1.0));
-        final side = _wave(sec, 2);
-        final up = (_wave(sec, 1) + 1) / 2;
         return _Stage.of(0xFFFCE6EF, {
-          ..._stand(142 + 6 * side),
-          _P.hipY: _standY - 3.2 * beat,
-          _P.squash: 0.05 * beat - 0.03,
-          _P.lean: 0.11 * side,
-          _P.headTilt: -0.12 * side,
+          ..._dancing(sec, 142),
           _P.faceShift: 0.15,
-          _P.armNU: 0.45 + 2.2 * up,
-          _P.armNF: 0.9 + 2.2 * up,
-          _P.armFU: -0.45 - 2.2 * (1 - up),
-          _P.armFF: -0.9 - 2.2 * (1 - up),
-          _P.legNU: 0.1 + 0.22 * math.max(0.0, side),
-          _P.legNF: 0.02 - 0.3 * math.max(0.0, side),
-          _P.legFU: -0.1 + 0.22 * math.min(0.0, side),
-          _P.legFF: -0.02 - 0.3 * math.min(0.0, side),
-          _P.smile: 1,
-          _P.joy: beat > 0.8 ? 1 : 0,
           _P.notes: 1,
           _P.sparkles: 0.35,
-          _P.ponySway: side,
-          _P.ponyLift: 0.3 * beat,
           _P.sun: 0.85,
           _P.motes: 0.4,
         });
@@ -1619,6 +2435,9 @@ class _Stage {
     set(_P.lookX, lerpDouble(get(_P.lookX), 0, e)!);
     set(_P.lookY, lerpDouble(get(_P.lookY), 0, e)!);
     set(_P.brow, get(_P.brow) * (1 - e));
+    for (final p in const [_P.worry, _P.press, _P.quiver]) {
+      set(p, get(p) * (1 - e));
+    }
     set(_P.tear, get(_P.tear) * (1 - e));
     set(_P.headTilt, get(_P.headTilt) + 0.12 * e);
     set(_P.sparkles, math.max(get(_P.sparkles), 0.7 * e));
@@ -1627,19 +2446,30 @@ class _Stage {
 }
 
 class _ScenePainter extends CustomPainter {
-  _ScenePainter(this.s, this.sec, [this.vy = 0, this.ay = 0, this.radius = 22]);
+  _ScenePainter(
+    this.s,
+    this.life, {
+    this.headV = Offset.zero,
+    this.headA = Offset.zero,
+    this.hipV = Offset.zero,
+    this.radius = 22,
+  }) : sec = life % 4;
 
   final _Stage s;
-  final double sec;
+
+  /// How far into the cycle ([_Stage.cycle]) and into the four-second loop.
+  final double life, sec;
 
   /// Corner radius of the frame.
   final double radius;
 
-  /// How fast she's moving down (+) or up (-), board units a second.
-  final double vy;
+  /// How fast her head is moving (board units a second; + is right and
+  /// down), and how fast that's changing (a second, a second): her hair
+  /// trails behind it and bounces.
+  final Offset headV, headA;
 
-  /// How fast that's changing (board units a second, a second).
-  final double ay;
+  /// How fast her hips are moving: her skirt flutters with it.
+  final Offset hipV;
 
   /// The board as far as it shows, edge to edge (wider cards show more).
   late double _left, _right, _bottom;
@@ -1823,11 +2653,12 @@ class _ScenePainter extends CustomPainter {
 
   /// How far the ground has gone by at depth [z] while she walks, for a
   /// row of things [gap] apart whose look repeats every [m] of them: a whole
-  /// number of repeats every four seconds, so the loop joins up.
+  /// number of repeats every cycle, so the loop joins up.
   double _scroll(double z, double gap, [int m = 1]) {
     if (s[_P.stride] <= 0.01) return 0;
-    final k = (70 / z * 4 / (gap * m)).round() * m;
-    return sec / 4 * k * gap;
+    const cycle = _Stage.cycle;
+    final k = (70 / z * cycle / (gap * m)).round() * m;
+    return life / cycle * k * gap;
   }
 
   /// Calls [draw] at the board x of each of a row of things [gap] apart at
@@ -2362,103 +3193,56 @@ class _ScenePainter extends CustomPainter {
     0.06 + 0.2 * s[_P.stars].clamp(0.0, 1.0),
   )!;
 
-  /// The land: hazy mountains far off, nearer hills with trees on them, and
-  /// the ground running up to her, dotted with tufts of grass.
+  /// Her neighbourhood, somewhere like Nairobi, so she lives where you do:
+  /// hills far off; the town's towers in the haze; blocks of flats with
+  /// black water tanks on their roofs; across the road, houses with tin
+  /// roofs behind a garden wall spilling bougainvillea, and jacarandas;
+  /// streetlights, and now and then a matatu going by; then the grass she's
+  /// on. Far things are simpler and paler, so she stands out against them.
   void _land(Canvas canvas) {
     final turf = _turf;
-    for (final (base, height, period, z, seed) in const [
-      (_horizon - 1, 22.0, 150.0, 12.0, 0.0),
-      (_horizon + 2, 11.0, 92.0, 4.5, 1.7),
-      (_horizon + 5, 7.0, 64.0, 2.6, 3.1),
-    ]) {
-      final color = _haze(
-        Color.lerp(turf, const Color(0xFF41608F), z > 10 ? 0.45 : 0.12)!,
-        z,
-      );
-      final shift = _scroll(z, period) - _par(z);
-      double y(double x) {
-        final t = 2 * math.pi * (x + shift) / period + seed;
-        return base -
-            height * (0.55 + 0.3 * math.sin(t) + 0.15 * math.sin(2 * t + 1));
-      }
-
-      final path = Path()..moveTo(_left - 4, _bottom);
-      for (var x = _left - 4; x <= _right + 6; x += 3) {
-        path.lineTo(x, y(x));
-      }
-      path
-        ..lineTo(_right + 6, _bottom)
-        ..close();
-      canvas.drawPath(
-        path,
+    final night = s[_P.stars].clamp(0.0, 1.0);
+    // The ground: dusty in town, grass from the road to her (the town and
+    // the road go on top).
+    final kerb = _yAt(_roadNear);
+    canvas
+      ..drawRect(
+        Rect.fromLTRB(_left - 4, _horizon - 1, _right + 4, kerb + 1),
+        _fill(_haze(Color.lerp(const Color(0xFFC79A72), turf, 0.35)!, 2.6)),
+      )
+      ..drawRect(
+        Rect.fromLTRB(_left - 4, kerb, _right + 4, _bottom + 4),
         Paint()
           ..shader = ui.Gradient.linear(
-            Offset(0, base - height),
-            Offset(0, base + 2),
-            [_lit(color, 0.14), color],
+            Offset(0, kerb),
+            Offset(0, _bottom),
+            [_haze(turf, 2), turf, _dark(turf, 0.14)],
+            const [0, 0.45, 1],
           ),
       );
-      if (z > 3) continue;
-      // Little bushy trees along the top, nodding in the wind.
-      final green = Color.lerp(color, _leaf, 0.25)!;
-      final shade = _fill(_dark(green, 0.2)), lit = _fill(_lit(green, 0.12));
-      for (
-        var u = ((_left - 10 + shift) / period).floor() * period + 0.3 * period;
-        u - shift < _right + 10;
-        u += period
-      ) {
-        for (final (du, r) in const [(0.0, 4.6), (8.0, 3.6), (-6.5, 3.0)]) {
-          final x = u + du - shift;
-          final foot = y(x) + 1.5;
-          final sway = 0.5 * _wind(x);
-          final c = Offset(x + sway, foot - 1.6 - r);
-          canvas
-            ..drawOval(
-              Rect.fromCenter(center: c, width: 2.3 * r, height: 2 * r),
-              shade,
-            )
-            ..drawOval(
-              Rect.fromCenter(
-                center: c + Offset(-0.35 * r, -0.3 * r),
-                width: 1.5 * r,
-                height: 1.25 * r,
-              ),
-              lit,
-            );
-        }
-      }
-    }
-
-    // The ground: hazy far off, richer close up.
-    const top = _horizon + 3;
-    canvas.drawRect(
-      Rect.fromLTRB(_left - 4, top, _right + 4, _bottom + 4),
-      Paint()
-        ..shader = ui.Gradient.linear(
-          const Offset(0, top),
-          Offset(0, _bottom),
-          [_haze(turf, 2.6), turf, _dark(turf, 0.14)],
-          const [0, 0.45, 1],
-        ),
-    );
-    // Haze where the land meets the sky.
+    _hills(canvas, turf);
+    _skyline(canvas, night);
+    // Haze where the town meets the sky.
     final mist = Color.lerp(s.bg, AppColors.white, 0.5)!;
     canvas.drawRect(
-      Rect.fromLTRB(_left - 4, _horizon - 16, _right + 4, _horizon + 10),
+      Rect.fromLTRB(_left - 4, _horizon - 30, _right + 4, _horizon + 6),
       Paint()
         ..shader = ui.Gradient.linear(
-          const Offset(0, _horizon - 16),
-          const Offset(0, _horizon + 10),
+          const Offset(0, _horizon - 30),
+          const Offset(0, _horizon + 6),
           [
             mist.withValues(alpha: 0),
-            mist.withValues(alpha: 0.35),
-            mist.withValues(alpha: 0),
+            mist.withValues(alpha: 0.5),
+            mist.withValues(alpha: 0.15),
           ],
-          const [0, 0.62, 1],
+          const [0, 0.75, 1],
         ),
     );
-    // Soft patches of light and shade on the ground.
-    for (final (z, gap) in const [(2.4, 64.0), (1.5, 92.0), (1.12, 120.0)]) {
+    _blocks(canvas, night);
+    _street(canvas, night);
+    _road(canvas, night);
+    // Soft patches of light and shade on the grass.
+    for (final (z, gap) in const [(1.9, 70.0), (1.4, 92.0), (1.1, 120.0)]) {
       _row(z, gap, 3, (x, i) {
         _softOval(
           canvas,
@@ -2472,9 +3256,534 @@ class _ScenePainter extends CustomPainter {
       });
     }
     // Tufts of grass, smaller and hazier the further off they are.
-    for (final z in const [3.2, 2.2, 1.55, 1.18]) {
+    for (final z in const [2.1, 1.55, 1.18]) {
       _grassRow(canvas, z);
     }
+  }
+
+  /// The road's far and near edges (how far away, as for [_yAt]).
+  static const _roadFar = 2.9, _roadNear = 2.25;
+
+  /// Paint colours for walls in town.
+  static const _paints = [
+    Color(0xFFF3E4C6), // cream
+    Color(0xFFE7A882), // terracotta
+    Color(0xFFF2D58A), // yellow
+    Color(0xFFD7DEE8), // grey-blue
+    Color(0xFFEDC0AE), // salmon
+    Color(0xFFCDE3D3), // mint
+  ];
+
+  /// Windows lit at night.
+  static const _lamplight = Color(0xFFFFD27A);
+
+  /// A window's glass: dark by day, lit (some of them) at night.
+  Color _pane(double night, bool lit, double haze) {
+    final glass = _haze(Color.lerp(const Color(0xFF4D5D7E), s.bg, 0.15)!, haze);
+    return lit && night > 0.01 ? Color.lerp(glass, _lamplight, night)! : glass;
+  }
+
+  /// Hills far off, blue with distance.
+  void _hills(Canvas canvas, Color turf) {
+    const z = 16.0, period = 170.0;
+    final color = _haze(Color.lerp(turf, const Color(0xFF41608F), 0.5)!, 10);
+    final shift = _scroll(z, period) - _par(z);
+    double y(double x) {
+      final t = 2 * math.pi * (x + shift) / period + 0.6;
+      return _horizon +
+          1 -
+          14 * (0.55 + 0.3 * math.sin(t) + 0.15 * math.sin(2 * t + 1));
+    }
+
+    final path = Path()..moveTo(_left - 4, _horizon + 2);
+    for (var x = _left - 4; x <= _right + 8; x += 4) {
+      path.lineTo(x, y(x));
+    }
+    path
+      ..lineTo(_right + 8, _horizon + 2)
+      ..close();
+    canvas.drawPath(
+      path,
+      Paint()
+        ..shader = ui.Gradient.linear(
+          const Offset(0, _horizon - 14),
+          const Offset(0, _horizon + 2),
+          [_lit(color, 0.12), color],
+        ),
+    );
+  }
+
+  /// The town's towers, far off in the haze, with one landmark: a round
+  /// tower with a saucer on top (lit windows at night).
+  void _skyline(Canvas canvas, double night) {
+    const z = 10.0;
+    final foot = _yAt(z) + 0.6;
+    final base = _haze(const Color(0xFF8C9AB8), 6);
+    final towers = Path(), shade = Path(), lights = Path();
+    _row(z, 15, 12, (x, i) {
+      if (i == 7) {
+        const h = 50.0;
+        towers
+          ..addRRect(
+            RRect.fromLTRBR(
+              x - 4.5,
+              foot - h,
+              x + 4.5,
+              foot,
+              const Radius.circular(2),
+            ),
+          )
+          ..addOval(
+            Rect.fromCenter(
+              center: Offset(x, foot - h),
+              width: 17,
+              height: 4.4,
+            ),
+          )
+          ..addRect(Rect.fromLTWH(x - 0.5, foot - h - 8, 1, 8));
+        shade.addRect(Rect.fromLTRB(x + 1.4, foot - h + 2.2, x + 4.5, foot));
+        return;
+      }
+      if (_rand(i, 40) < 0.2) return;
+      final w = 9 + 7 * _rand(i, 41);
+      final h = 16 + 26 * _rand(i, 42) * _rand(i, 43) + (i % 5 == 2 ? 10 : 0);
+      final r = Rect.fromLTWH(x - w / 2, foot - h, w, h);
+      towers.addRect(r);
+      // The side away from the sun.
+      shade.addRect(Rect.fromLTRB(r.left + 0.62 * w, r.top, r.right, foot));
+      if (_rand(i, 44) > 0.62) {
+        towers.addRect(Rect.fromLTWH(x - 0.45, r.top - 7, 0.9, 7));
+      } else if (_rand(i, 45) > 0.55) {
+        towers.addRect(Rect.fromLTWH(x - 0.3 * w, r.top - 3.6, 0.6 * w, 3.6));
+      }
+      if (night <= 0.01) return;
+      for (var row = 0; row < (h - 4) / 3.6; row++) {
+        for (var col = 0; col < 3; col++) {
+          if (_rand(i * 37 + row * 5 + col, 47) < 0.55) continue;
+          lights.addRect(
+            Rect.fromLTWH(
+              r.left + 1.4 + col * (w - 2.8) / 3,
+              r.top + 2.4 + row * 3.6,
+              1.4,
+              1.6,
+            ),
+          );
+        }
+      }
+    });
+    canvas
+      ..drawPath(towers, _fill(base))
+      ..drawPath(shade, _fill(_dark(base, 0.2), 0.45));
+    if (night > 0.01) {
+      canvas.drawPath(lights, _fill(_lamplight, 0.85 * night));
+    }
+  }
+
+  /// Blocks of flats: rows of windows, balcony rails, and black water tanks
+  /// on the roofs (lit windows at night).
+  void _blocks(Canvas canvas, double night) {
+    const z = 6.0, floor = 6.2;
+    final foot = _yAt(z) + 0.6;
+    final windows = Path(), lit = Path(), rails = Path(), tanks = Path();
+    _row(z, 38, 6, (x, i) {
+      if (i == 3) return;
+      final floors = 4 + (3.99 * _rand(i, 50)).floor();
+      final w = 24 + 10 * _rand(i, 51);
+      final h = floors * floor + 3;
+      final r = Rect.fromLTWH(x - w / 2, foot - h, w, h);
+      final wall = _haze(_paints[(i * 5 + 1) % _paints.length], 3.6);
+      _box(canvas, r, 0.03, wall);
+      canvas.drawRect(
+        Rect.fromLTWH(r.left - 0.7, r.top - 1.4, w + 1.4, 2),
+        _fill(_dark(wall, 0.1)),
+      );
+      final cols = math.max(2, (w / 6).floor());
+      final gap = w / cols;
+      for (var f = 0; f < floors; f++) {
+        final y = r.top + 3 + f * floor;
+        for (var c = 0; c < cols; c++) {
+          final on = night > 0.01 && _rand(i * 53 + f * 7 + c, 55) > 0.45;
+          (on ? lit : windows).addRect(
+            Rect.fromLTWH(r.left + c * gap + 0.27 * gap, y, 0.46 * gap, 3.2),
+          );
+        }
+        if (f.isOdd) {
+          rails.addRect(Rect.fromLTWH(r.left + 1, y + 3.8, w - 2, 1));
+        }
+      }
+      for (var k = 0; k < 1 + i % 2; k++) {
+        final tx = r.left + 3.5 + k * 8 + 4 * _rand(i, 56);
+        tanks
+          ..addRRect(
+            RRect.fromLTRBR(
+              tx,
+              r.top - 6.4,
+              tx + 4.4,
+              r.top - 1.2,
+              const Radius.circular(1),
+            ),
+          )
+          ..addOval(Rect.fromLTWH(tx, r.top - 7.2, 4.4, 1.7));
+      }
+    });
+    canvas
+      ..drawPath(windows, _fill(_pane(0, false, 3.6)))
+      ..drawPath(rails, _fill(AppColors.white, 0.55))
+      ..drawPath(tanks, _fill(_haze(const Color(0xFF26272E), 3)));
+    if (night > 0.01) canvas.drawPath(lit, _fill(_pane(night, true, 3.6)));
+  }
+
+  /// Her street, across the road: houses with tin roofs (one tiled) behind
+  /// a garden wall, gates, bougainvillea spilling over the wall, and
+  /// jacarandas.
+  void _street(Canvas canvas, double night) {
+    const z = 3.3, gap = 34.0, m = 8, haze = 2.4;
+    final foot = _yAt(z) + 0.5;
+    const wallH = 11.0;
+    final top = foot - wallH;
+    final wall = _haze(const Color(0xFFF2E6D0), haze);
+    // Houses behind the wall: the top of each shows over it.
+    _row(z, gap, m, (x, i) {
+      if (i == 2 || i == 5) return;
+      final w = 26 + 5 * _rand(i, 60);
+      final paint = _haze(_paints[(i * 3 + 2) % _paints.length], haze);
+      final eave = top - 9;
+      canvas.drawRect(
+        Rect.fromLTRB(x - w / 2, eave, x + w / 2, top),
+        Paint()
+          ..shader = ui.Gradient.linear(Offset(0, eave), Offset(0, top), [
+            _dark(paint, 0.12),
+            paint,
+          ]),
+      );
+      for (final dx in [-0.25 * w, 0.25 * w]) {
+        final lit = _rand(i * 3 + dx.sign.toInt() + 1, 64) > 0.35;
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(
+              center: Offset(x + dx, eave + 4.6),
+              width: 5,
+              height: 4.2,
+            ),
+            const Radius.circular(0.8),
+          ),
+          _fill(_pane(night, lit, haze)),
+        );
+      }
+      // A tin roof (red, green or blue), or one of clay tiles.
+      final tile = i == 6;
+      final roof = _haze(
+        tile
+            ? const Color(0xFFC0623A)
+            : const [
+                Color(0xFFB4473A),
+                Color(0xFF3E8A5B),
+                Color(0xFF3D6FA6),
+              ][i % 3],
+        2.2,
+      );
+      final ridge = eave - 9;
+      final shape = Path()
+        ..moveTo(x - w / 2 - 2.4, eave + 0.6)
+        ..lineTo(x - w / 2 + 7.5, ridge)
+        ..lineTo(x + w / 2 - 7.5, ridge)
+        ..lineTo(x + w / 2 + 2.4, eave + 0.6)
+        ..close();
+      canvas
+        ..drawPath(
+          shape,
+          Paint()
+            ..shader = ui.Gradient.linear(Offset(0, ridge), Offset(0, eave), [
+              _lit(roof, 0.14),
+              _dark(roof, 0.12),
+            ]),
+        )
+        ..save()
+        ..clipPath(shape);
+      final seam = _line(_lit(roof, 0.32).withValues(alpha: 0.6), 0.7);
+      if (tile) {
+        for (var y = ridge + 1.8; y < eave + 1; y += 2) {
+          canvas.drawLine(Offset(x - w, y), Offset(x + w, y), seam);
+        }
+      } else {
+        // The ridges of corrugated iron.
+        for (var u = x - w / 2 - 2; u < x + w / 2 + 3; u += 2.2) {
+          canvas.drawLine(Offset(u, ridge), Offset(u, eave + 1), seam);
+        }
+      }
+      canvas
+        ..restore()
+        // Its shadow under the eaves.
+        ..drawRect(
+          Rect.fromLTRB(x - w / 2, eave + 0.6, x + w / 2, eave + 2),
+          _fill(_dark(paint, 0.3), 0.5),
+        );
+    });
+    // The wall, all along the street, with a terracotta top.
+    canvas
+      ..drawRect(
+        Rect.fromLTRB(_left - 4, top, _right + 4, foot),
+        Paint()
+          ..shader = ui.Gradient.linear(Offset(0, top), Offset(0, foot), [
+            _lit(wall, 0.05),
+            _dark(wall, 0.1),
+          ]),
+      )
+      ..drawRect(
+        Rect.fromLTRB(_left - 4, top - 1.2, _right + 4, top + 0.8),
+        _fill(_haze(const Color(0xFFB4664A), haze)),
+      );
+    _row(z, gap, m, (x, i) {
+      switch (i) {
+        case 1 || 7:
+          // A metal gate between two pillars.
+          final metal = _haze(const Color(0xFF2F5D4C), 2.2);
+          final pillar = _fill(_dark(wall, 0.08));
+          canvas
+            ..drawRect(
+              Rect.fromLTRB(x - 6, top - 2.6, x + 6, foot),
+              _fill(metal),
+            )
+            ..drawRect(Rect.fromLTRB(x - 8.4, top - 4.4, x - 6, foot), pillar)
+            ..drawRect(Rect.fromLTRB(x + 6, top - 4.4, x + 8.4, foot), pillar);
+          final bar = _line(_lit(metal, 0.3), 0.6);
+          for (var u = x - 4.6; u < x + 5; u += 2) {
+            canvas.drawLine(Offset(u, top - 2), Offset(u, foot), bar);
+          }
+          canvas.drawLine(Offset(x - 6, top + 3), Offset(x + 6, top + 3), bar);
+          if (i == 7) _bougainvillea(canvas, Offset(x + 15, top), i);
+        case 2 || 5:
+          _jacaranda(canvas, Offset(x, foot), 1.9);
+        case 4:
+          _bougainvillea(canvas, Offset(x - 3, top), i);
+      }
+    });
+  }
+
+  /// Bougainvillea spilling over the wall at [at].
+  void _bougainvillea(Canvas canvas, Offset at, int seed) {
+    final leaf = _haze(const Color(0xFF3F8A4E), 2.2);
+    final pink = _haze(const Color(0xFFD9338A), 1.9);
+    final light = _haze(const Color(0xFFF46DB0), 1.9);
+    for (var k = 0; k < 12; k++) {
+      final c =
+          at +
+          Offset(
+            (k - 5.5) * 1.8 + _rand(seed * 12 + k, 61),
+            -3 + 8 * _rand(seed * 12 + k, 62) * (k.isEven ? 1 : 0.35),
+          );
+      final r = 1.8 + 1.6 * _rand(seed * 12 + k, 63);
+      canvas
+        ..drawCircle(c + const Offset(0.6, 0.8), r, _fill(leaf))
+        ..drawCircle(c, r, _fill(k % 3 == 0 ? light : pink));
+    }
+  }
+
+  /// A jacaranda across the road, its trunk standing at [foot], [size]
+  /// times as big as the smallest: a cloud of purple blossom, nodding in
+  /// the wind.
+  void _jacaranda(Canvas canvas, Offset foot, double size) {
+    final bark = _haze(const Color(0xFF6E5141), 2.2);
+    final bloom = _haze(const Color(0xFF8F72D2), 2);
+    final light = _haze(const Color(0xFFB8A2EE), 2);
+    final sway = 0.35 * size * _wind(foot.dx);
+    final top = foot + Offset(sway, -10 * size);
+    canvas.drawPath(
+      Path()
+        ..moveTo(foot.dx - 0.9 * size, foot.dy)
+        ..quadraticBezierTo(
+          foot.dx - 0.4 * size,
+          foot.dy - 5 * size,
+          top.dx - 0.5 * size,
+          top.dy,
+        )
+        ..lineTo(top.dx + 0.5 * size, top.dy)
+        ..quadraticBezierTo(
+          foot.dx + 0.6 * size,
+          foot.dy - 5 * size,
+          foot.dx + 0.9 * size,
+          foot.dy,
+        )
+        ..close(),
+      _fill(bark),
+    );
+    for (final (dx, dy, r) in const [
+      (-7.0, -1.0, 4.6),
+      (7.0, -1.5, 4.4),
+      (-3.0, -4.5, 5.2),
+      (3.5, -5.0, 5.0),
+      (0.0, -0.5, 4.8),
+    ]) {
+      final c = top + Offset(dx * size + sway * (1 - dy / 6), dy * size);
+      canvas
+        ..drawCircle(
+          c + Offset(0.4 * size, 0.6 * size),
+          r * size,
+          _fill(_dark(bloom, 0.12)),
+        )
+        ..drawCircle(c, r * size, _fill(bloom))
+        ..drawCircle(
+          c + Offset(-0.35 * r * size, -0.4 * r * size),
+          0.45 * r * size,
+          _fill(light),
+        );
+    }
+  }
+
+  /// The road between her and the street: kerbstones painted black and
+  /// white, dashes down the middle, streetlights on the far side, and now
+  /// and then a matatu going by.
+  void _road(Canvas canvas, double night) {
+    final far = _yAt(_roadFar), near = _yAt(_roadNear);
+    final tar = _haze(Color.lerp(const Color(0xFF66666F), s.bg, 0.15)!, 2);
+    canvas.drawRect(
+      Rect.fromLTRB(_left - 4, far, _right + 4, near),
+      Paint()
+        ..shader = ui.Gradient.linear(Offset(0, far), Offset(0, near), [
+          _lit(tar, 0.1),
+          tar,
+        ]),
+    );
+    final white = _haze(AppColors.white, 1.8);
+    final black = _haze(const Color(0xFF2E2E36), 1.8);
+    _row(_roadNear, 8, 2, (x, i) {
+      canvas.drawRect(
+        Rect.fromLTWH(x, near - 0.4, 8, 1.8),
+        _fill(i == 0 ? white : black),
+      );
+    });
+    final mid = _yAt(2.55);
+    _row(2.55, 18, 1, (x, _) {
+      canvas.drawRect(Rect.fromLTWH(x, mid - 0.4, 9, 0.8), _fill(white, 0.8));
+    });
+    _matatu(canvas, night);
+    _row(3.0, 130, 1, (x, _) => _streetlight(canvas, x, _yAt(3.0), night));
+  }
+
+  /// A streetlight standing at [x], [foot]: glowing at night.
+  void _streetlight(Canvas canvas, double x, double foot, double night) {
+    final pole = _haze(const Color(0xFF56606E), 2);
+    final head = Offset(x + 7.5, foot - 38.6);
+    canvas
+      ..drawLine(Offset(x, foot), Offset(x, foot - 37.5), _line(pole, 1.5))
+      ..drawPath(
+        Path()
+          ..moveTo(x, foot - 37)
+          ..quadraticBezierTo(x + 0.6, foot - 40, head.dx, head.dy),
+        _line(pole, 1.2),
+      )
+      ..drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: head, width: 6.4, height: 2.2),
+          const Radius.circular(1.1),
+        ),
+        _fill(pole),
+      );
+    if (night <= 0.01) return;
+    final c = head + const Offset(0, 1.4);
+    canvas
+      ..drawCircle(
+        c,
+        18,
+        Paint()
+          ..shader = ui.Gradient.radial(c, 18, [
+            _lamplight.withValues(alpha: 0.45 * night),
+            _lamplight.withValues(alpha: 0),
+          ]),
+      )
+      ..drawCircle(c, 1.6, _fill(const Color(0xFFFFF3C4), night));
+    _softOval(
+      canvas,
+      Offset(head.dx, foot + 2),
+      34,
+      5,
+      _lamplight.withValues(alpha: 0.3 * night),
+    );
+  }
+
+  /// A matatu (a minibus taxi, brightly painted) going by, once a cycle,
+  /// left to right. Not while she's walking: the road's going by then.
+  void _matatu(Canvas canvas, double night) {
+    if (s[_P.stride] > 0.01) return;
+    const start = 9.2, length = 4.8, z = 2.6, size = 1.8;
+    final p = (life - start) / length;
+    if (p <= 0 || p >= 1) return;
+    final x = lerpDouble(_left - 50, _right + 50, p)!;
+    final ground = _yAt(z) + 0.6;
+    final bob = 0.2 * math.sin(2 * math.pi * 3 * life);
+    Color c(int argb) => _haze(Color(argb), 1.9);
+    final glass = c(0xFF34425E);
+    canvas
+      ..save()
+      ..translate(x, ground);
+    _shadow(canvas, const Offset(0, 0.5), 26 * size, 2.6 * size, 0.24);
+    canvas
+      ..translate(0, bob)
+      ..scale(size);
+    final shell = RRect.fromLTRBAndCorners(
+      -12,
+      -10.4,
+      11.5,
+      -2,
+      topLeft: const Radius.circular(2.6),
+      topRight: const Radius.circular(4.2),
+      bottomLeft: const Radius.circular(1.2),
+      bottomRight: const Radius.circular(1.2),
+    );
+    canvas
+      ..drawRRect(shell, _fill(c(0xFFF7F3EA)))
+      ..save()
+      ..clipRRect(shell)
+      // Bright bands along its side.
+      ..drawRect(const Rect.fromLTRB(-12, -5, 12, -3.6), _fill(c(0xFF7B4FD0)))
+      ..drawRect(const Rect.fromLTRB(-12, -3.6, 12, -3), _fill(c(0xFFF2A93B)))
+      ..drawRect(
+        const Rect.fromLTRB(-12, -10.4, 12, -9.4),
+        _fill(c(0xFF3FB27F)),
+      )
+      ..restore();
+    for (var k = 0; k < 4; k++) {
+      canvas.drawRRect(
+        RRect.fromLTRBR(
+          -10.4 + k * 4.6,
+          -8.8,
+          -7 + k * 4.6,
+          -5.9,
+          const Radius.circular(0.6),
+        ),
+        _fill(glass),
+      );
+    }
+    canvas
+      // The windscreen, at the front.
+      ..drawPath(
+        Path()
+          ..moveTo(8.6, -8.8)
+          ..lineTo(10.6, -8.8)
+          ..lineTo(11.3, -5.9)
+          ..lineTo(8.6, -5.9)
+          ..close(),
+        _fill(glass),
+      )
+      // A roof rack.
+      ..drawLine(
+        const Offset(-9.5, -11.2),
+        const Offset(7, -11.2),
+        _line(c(0xFF3A3A44), 0.6),
+      );
+    for (final wx in const [-7.4, 7.0]) {
+      canvas
+        ..drawCircle(Offset(wx, -1.9), 2, _fill(c(0xFF24242C)))
+        ..drawCircle(Offset(wx, -1.9), 0.8, _fill(c(0xFFB9BCC6)));
+    }
+    if (night > 0.01) {
+      canvas.drawCircle(
+        const Offset(11.4, -3.6),
+        3,
+        _fill(_lamplight, 0.6 * night),
+      );
+    }
+    canvas.restore();
   }
 
   /// A row of grass tufts [z] times as far away as her, some with flowers
@@ -2588,7 +3897,7 @@ class _ScenePainter extends CustomPainter {
     }
   }
 
-  /// The tree she walks past.
+  /// The jacaranda she walks past, in bloom.
   void _tree(Canvas canvas) {
     final tree = s[_P.tree].clamp(0.0, 1.0);
     if (tree <= 0.01) return;
@@ -2615,7 +3924,7 @@ class _ScenePainter extends CustomPainter {
       _solid(
         canvas,
         Path()..addOval(Rect.fromCircle(center: c, radius: r)),
-        _leaf,
+        const Color(0xFF9A7DD8),
         alpha: tree,
       );
     }
@@ -2689,7 +3998,9 @@ class _ScenePainter extends CustomPainter {
     if (day > 0.01) {
       for (var i = 0; i < 2; i++) {
         final t = 2 * math.pi * sec / 4 + i * 2.6;
-        final z = 1 + 0.45 * math.sin(t + 0.9);
+        // Always a little behind her, so when one flies past her she hides
+        // it, rather than it crossing her face.
+        final z = 1.25 + 0.22 * math.sin(t + 0.9);
         if ((z < 1) != front) continue;
         final x = i == 0 ? 112 + 72 * math.sin(t) : 178 + 34 * math.sin(t);
         final h = (i == 0 ? 56.0 : 78.0) + 9 * math.sin(2 * t + i);
@@ -3411,9 +4722,16 @@ class _ScenePainter extends CustomPainter {
     final up = Offset(math.sin(lean), -math.cos(lean));
     final side = Offset(-up.dy, up.dx);
     Offset body(double x, double y) => hip + up * y + side * x;
-    // She's always breathing, a little.
-    final sh = _torso + 0.8 * math.sin(2 * math.pi * sec / 4);
-    final shoulder = body(0, sh);
+    // She's always breathing, a little (quick and shallow when she's
+    // frightened).
+    final pant = s[_P.pant].clamp(0.0, 1.0);
+    final sh =
+        _torso +
+        0.8 * (1 - 0.6 * pant) * math.sin(2 * math.pi * sec / 4) +
+        0.55 * pant * math.sin(2 * math.pi * sec / 0.8);
+    // Shoulders up by her ears (her head sinks between them) or dropped.
+    final shrug = s[_P.shoulders].clamp(-1.0, 1.0);
+    final shoulder = body(0, sh - 1.6 * math.max(0.0, shrug));
     final headAngle = lean + s[_P.headTilt];
     final headUp = Offset(math.sin(headAngle), -math.cos(headAngle));
     final head = shoulder + headUp * (_headH - 4);
@@ -3426,8 +4744,8 @@ class _ScenePainter extends CustomPainter {
     final yaw = bodyYaw + s[_P.headTurn];
 
     // Facing us, her arms and legs sit at her sides; side-on they line up.
-    final nearShoulder = body(10.5 * front + 2 * shift, sh - 3.5);
-    final farShoulder = body(-10.5 * front - shift, sh - 3.5);
+    final nearShoulder = body(10.5 * front + 2 * shift, sh - 3.5 + 2.6 * shrug);
+    final farShoulder = body(-10.5 * front - shift, sh - 3.5 + 2.6 * shrug);
     final nearHip = body(6 * front, 0);
     final farHip = body(-6 * front, 0);
     Offset ankle(Offset from, double a1, double a2) =>
@@ -3559,11 +4877,17 @@ class _ScenePainter extends CustomPainter {
       _bootAt(canvas, foot, d, near || shift > 0.5 ? 1.0 : -1.0, near);
     }
 
-    Offset arm(Offset from, double a1, double a2, {required bool near}) {
+    Offset arm(
+      Offset from,
+      double a1,
+      double a2, {
+      required bool near,
+      double? shade,
+    }) {
       final elbow = from + _dir(a1) * _upperArm;
       final hand = elbow + _dir(a2) * _foreArm;
       final k = _bend(from, elbow, hand);
-      final dim = near ? 0.0 : 0.25;
+      final dim = shade ?? (near ? 0.0 : 0.25);
       _tube(
         canvas,
         _qPart(from, k, hand, 0, 0.9),
@@ -3580,18 +4904,19 @@ class _ScenePainter extends CustomPainter {
         hand - elbow,
         butt: true,
       );
-      _solid(
-        canvas,
-        Path()..addOval(Rect.fromCircle(center: hand, radius: 3.9)),
-        _dark(_skin, dim),
-        rim: near ? 1 : 0.4,
-      );
+      _hand(canvas, hand, _dir(a2), _dark(_skin, dim), near: near);
       return hand;
     }
 
-    // Behind her: the far leg and arm, and her puff of hair.
+    // Behind her: the far leg and arm (unless it's folded across her
+    // front), and her puff of hair.
     leg(farHip, s[_P.legFU], s[_P.legFF], near: false);
-    final farHand = arm(farShoulder, s[_P.armFU], s[_P.armFF], near: false);
+    final hug = s[_P.hug] > 0.5 && s[_P.blanket] <= 0.5;
+    var farHand = hug
+        ? farShoulder +
+              _dir(s[_P.armFU]) * _upperArm +
+              _dir(s[_P.armFF]) * _foreArm
+        : arm(farShoulder, s[_P.armFU], s[_P.armFF], near: false);
     _puff(canvas, head, headAngle, (yaw - 0.04) / 0.58);
 
     // A feeling glowing in her chest.
@@ -3617,16 +4942,28 @@ class _ScenePainter extends CustomPainter {
         Offset.lerp(standing, seated, sitting)!;
     if (!tucked) {
       final top0 = body(13, -2), top1 = body(-13, -2);
-      final hemFront = mix(body(17.5, -10), knee + const Offset(2, 4));
-      final hemBack = mix(body(-17.5, -10), hip + const Offset(-14, 5));
+      // Standing, the hem flutters as she moves: up as she drops, down as
+      // she springs up, and trailing as she moves sideways.
+      final flutter =
+          Offset(
+            (-hipV.dx * 0.03).clamp(-3.0, 3.0),
+            (-hipV.dy * 0.04).clamp(-3.0, 3.5),
+          ) *
+          (1 - sitting);
+      final hemFront =
+          mix(body(17.5, -10), knee + const Offset(2, 4)) + flutter * 0.8;
+      final hemBack =
+          mix(body(-17.5, -10), hip + const Offset(-14, 5)) + flutter * 0.8;
       final lap = mix(
         Offset.lerp(top0, hemFront, 0.5)!,
         knee + const Offset(0, -4),
       );
-      final hemMid = mix(
-        body(0, -13),
-        Offset.lerp(hemFront, hemBack, 0.5)! + const Offset(0, 3),
-      );
+      final hemMid =
+          mix(
+            body(0, -13),
+            Offset.lerp(hemFront, hemBack, 0.5)! + const Offset(0, 3),
+          ) +
+          flutter * 1.3;
       final skirt = Path()
         ..moveTo(top0.dx, top0.dy)
         ..lineTo(lap.dx, lap.dy)
@@ -3671,11 +5008,14 @@ class _ScenePainter extends CustomPainter {
       return p..close();
     }
 
+    // Her shoulders lift or drop the top of it.
+    final hunch = 2.4 * shrug;
     final jumper = outline([
       -16.5, -4, //
-      -18.5, 6, -17.5, sh - 9, -12, sh - 1.2,
-      -8.5, sh + 1.4, 8.5, sh + 1.4, 12, sh - 1.2,
-      17.5, sh - 9, 18.5, 6, 16.5, -4,
+      -18.5, 6, -17.5, sh - 9 + 0.8 * hunch, -12, sh - 1.2 + hunch,
+      -8.5, sh + 1.4 + 0.5 * hunch, 8.5, sh + 1.4 + 0.5 * hunch,
+      12, sh - 1.2 + hunch,
+      17.5, sh - 9 + 0.8 * hunch, 18.5, 6, 16.5, -4,
       12, -7.2, -12, -7.2, -16.5, -4,
     ]);
     final hemMid = body(0, -8.4), hemL = body(-15.6, -3.4);
@@ -3738,6 +5078,17 @@ class _ScenePainter extends CustomPainter {
       ..scale(0.55 * math.cos(wrap), 0.55);
     _heart(canvas, 1, AppColors.white);
     canvas.restore();
+
+    // Her far arm, when it's folded across her front.
+    if (hug) {
+      farHand = arm(
+        farShoulder,
+        s[_P.armFU],
+        s[_P.armFF],
+        near: false,
+        shade: 0.1,
+      );
+    }
 
     // A blanket hides her arms; otherwise the near arm goes on last.
     final blanket = s[_P.blanket];
@@ -4158,6 +5509,81 @@ class _ScenePainter extends CustomPainter {
     }
   }
 
+  /// Her hand at [at], the forearm running along [along] (a unit vector):
+  /// a soft round mitten when relaxed, a fist with its knuckles showing, or
+  /// open with the fingers spread, as [_P.hands] says.
+  void _hand(
+    Canvas canvas,
+    Offset at,
+    Offset along,
+    Color color, {
+    required bool near,
+  }) {
+    final h = s[_P.hands].clamp(-1.0, 1.0);
+    final rim = near ? 1.0 : 0.4;
+    if (h > 0.25) {
+      // Open: four fingers fanned out past the palm, and a thumb.
+      final k = ((h - 0.25) / 0.75).clamp(0.0, 1.0);
+      final finger = _line(color, 1.9);
+      for (var i = 0; i < 4; i++) {
+        final d = _rot(along, (i - 1.5) / 1.5 * 0.5 * k);
+        canvas.drawLine(at + d * 1.5, at + d * (3.4 + 2.4 * k), finger);
+      }
+      final thumb = _rot(along, (near ? -1.25 : 1.25) * (0.6 + 0.4 * k));
+      canvas.drawLine(at, at + thumb * (2.6 + 1.4 * k), finger);
+      _solid(
+        canvas,
+        Path()..addOval(Rect.fromCircle(center: at, radius: 3.4)),
+        color,
+        rim: rim,
+      );
+      return;
+    }
+    if (h < -0.25) {
+      // A fist: a little squarer, its knuckles to the front, the thumb
+      // folded over them.
+      final k = ((-h - 0.25) / 0.75).clamp(0.0, 1.0);
+      canvas
+        ..save()
+        ..translate(at.dx, at.dy)
+        ..rotate(math.atan2(along.dy, along.dx) - math.pi / 2);
+      _solid(
+        canvas,
+        Path()..addRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(
+              center: const Offset(0, 0.3),
+              width: 7.4,
+              height: 7.2,
+            ),
+            const Radius.circular(3),
+          ),
+        ),
+        color,
+        rim: rim,
+      );
+      final crease = _line(_dark(color, 0.4).withValues(alpha: 0.75 * k), 0.75);
+      for (final x in const [-1.9, 0.0, 1.9]) {
+        canvas.drawLine(Offset(x, 2.2), Offset(x, 3.8), crease);
+      }
+      canvas
+        ..drawPath(
+          Path()
+            ..moveTo(near ? 3.2 : -3.2, -0.6)
+            ..quadraticBezierTo(0, 1.4, near ? -2.4 : 2.4, 1.2),
+          _line(_dark(color, 0.3).withValues(alpha: 0.8 * k), 0.9),
+        )
+        ..restore();
+      return;
+    }
+    _solid(
+      canvas,
+      Path()..addOval(Rect.fromCircle(center: at, radius: 3.9)),
+      color,
+      rim: rim,
+    );
+  }
+
   /// A chunky boot at [at] (her ankle), along the shin [d], toes to [toe].
   void _bootAt(Canvas canvas, Offset at, Offset d, double toe, bool near) {
     final base = near ? _boot : Color.lerp(_boot, _ink, 0.4)!;
@@ -4197,8 +5623,9 @@ class _ScenePainter extends CustomPainter {
       ..restore();
   }
 
-  /// Her afro puff, tied with a bright band. It trails behind when she moves
-  /// up or down, and wobbles when she speeds up or stops (follow-through).
+  /// Her afro puff, tied with a bright band. It has weight: it trails
+  /// behind as her head moves (up, down or sideways), and squashes and
+  /// stretches as she speeds up or stops (follow-through).
   /// [turn]: how far round her head is turned (0 facing us, 1 to the side).
   void _puff(Canvas canvas, Offset head, double headAngle, double turn) {
     final lift = s[_P.ponyLift], sway = s[_P.ponySway];
@@ -4208,8 +5635,13 @@ class _ScenePainter extends CustomPainter {
     final at =
         head +
         _rot(local, headAngle) +
-        Offset(0, (-vy * 0.035).clamp(-6.0, 6.0));
-    final wobble = (-ay * 0.0006).clamp(-0.18, 0.18);
+        Offset(
+          (-headV.dx * 0.03).clamp(-4.5, 4.5),
+          (-headV.dy * 0.035).clamp(-6.0, 6.0),
+        );
+    final wobble =
+        (-headA.dy * 0.0006).clamp(-0.18, 0.18) +
+        (headA.dx.abs() * 0.0003).clamp(0.0, 0.08);
     const r = 12.5;
     final toHead = head - at;
     final dir = toHead / toHead.distance;
@@ -4487,23 +5919,23 @@ class _ScenePainter extends CustomPainter {
       }
       return;
     }
-    // Sitting: wrapped round her shoulders and over her lap.
+    // Sitting: wrapped round her shoulders and over her lap. Round her
+    // shoulders it tips with her as she leans and rides up as she hunches,
+    // so her jumper never shows over the top.
+    final lean = s[_P.lean];
+    final hunch = 2.6 * math.max(0.0, s[_P.shoulders]);
+    final c = math.cos(lean), sn = math.sin(lean);
+    Offset round(double x, double y) =>
+        shoulder + Offset(x * c - y * sn, x * sn + y * c);
+    final back = round(-17, 2 - hunch);
+    final top = round(0, -8 - hunch);
+    final front = round(16, 3 - hunch);
     final wrap = Path()
-      ..moveTo(shoulder.dx - 16, shoulder.dy + 2)
-      ..quadraticBezierTo(
-        shoulder.dx,
-        shoulder.dy - 7,
-        shoulder.dx + 16,
-        shoulder.dy + 3,
-      )
+      ..moveTo(back.dx, back.dy)
+      ..quadraticBezierTo(top.dx, top.dy, front.dx, front.dy)
       ..quadraticBezierTo(knee.dx + 10, knee.dy - 10, knee.dx + 7, knee.dy + 7)
       ..lineTo(hip.dx - 15, hip.dy + 8)
-      ..quadraticBezierTo(
-        hip.dx - 22,
-        hip.dy - 8,
-        shoulder.dx - 16,
-        shoulder.dy + 2,
-      )
+      ..quadraticBezierTo(hip.dx - 22, hip.dy - 8, back.dx, back.dy)
       ..close();
     _solid(canvas, wrap, teal, alpha: a);
     canvas.drawLine(
@@ -4557,24 +5989,37 @@ class _ScenePainter extends CustomPainter {
     final woe = (-smile).clamp(0.0, 1.0) * (1 - brow);
     final joy = s[_P.joy];
     final hot = s[_P.hot];
-    // A blink now and then (twice in a row, sometimes).
-    final blink = const [
-      1.15,
-      3.05,
-      3.3,
-    ].map((c) => _Stage._bell(sec, c, 0.05)).reduce(math.max);
+    final worry = s[_P.worry].clamp(0.0, 1.0);
+    final press = s[_P.press].clamp(0.0, 1.0);
+    final quiver = s[_P.quiver].clamp(0.0, 1.0);
+    final browUp = s[_P.browUp].clamp(0.0, 1.0);
+    final bags = s[_P.bags].clamp(0.0, 1.0);
+    // A real smile lifts her cheeks, and they push her lower lids up (the
+    // crinkle that tells a felt smile from a polite one); anger tightens
+    // them from below too.
+    final cheek = ((smile - 0.55) / 0.45).clamp(0.0, 1.0);
+    final under = math.max(0.5 * cheek, 0.3 * brow);
+    // She blinks every few seconds, irregularly, sometimes twice in a row;
+    // slowly when she's tired.
+    var blink = 0.0;
+    for (final c in _blinks) {
+      var d = (life - c) % _Stage.cycle;
+      if (d > _Stage.cycle / 2) d -= _Stage.cycle;
+      blink = math.max(blink, _Stage._bell(d, 0, 0.05 + 0.07 * bags));
+    }
     final lid = (s[_P.eyes] * (1 - blink)).clamp(0.0, 1.0);
+    // Shut tight (crying, furious, beaming), not just closed.
+    final squeezed =
+        joy > 0.5 ||
+        s[_P.eyes] < 0.12 && (woe > 0.6 || brow > 0.6 || worry > 0.6);
 
-    // Rosy cheeks, soft-edged.
+    // Rosy cheeks, soft-edged (they rise with a smile).
     for (final a in [-0.66, 0.66]) {
-      final (x, k) = on(a, ey + 6.4);
+      final cy = ey + 6.4 - 1.2 * cheek;
+      final (x, k) = on(a, cy);
       if (k < 0.12) continue;
       canvas.drawOval(
-        Rect.fromCenter(
-          center: Offset(x, ey + 6.4),
-          width: 7.8 * k,
-          height: 4.4,
-        ),
+        Rect.fromCenter(center: Offset(x, cy), width: 7.8 * k, height: 4.4),
         Paint()
           ..color = _blush.withValues(
             alpha: (0.5 + 0.3 * hot) * math.min(1.0, 2 * k),
@@ -4596,16 +6041,29 @@ class _ScenePainter extends CustomPainter {
         ..translate(x, ey)
         ..scale(0.25 + 0.75 * k, 1);
       if (lid < 0.12 || joy > 0.5) {
-        // Shut: a happy arc when she's beaming, a soft sleepy curve else.
-        final happy = joy > 0.5;
-        canvas
-          ..drawPath(
-            Path()
-              ..moveTo(-rx, happy ? 1.5 : 0)
-              ..quadraticBezierTo(0, happy ? -4.8 : 3.8, rx, happy ? 1.5 : 0),
-            _line(_eyeInk, 2),
-          )
-          ..restore();
+        // Shut: squeezed into an arc when she's beaming (or crying, or
+        // furious), a soft sleepy curve else.
+        canvas.drawPath(
+          Path()
+            ..moveTo(-rx, squeezed ? 1.5 : 0)
+            ..quadraticBezierTo(
+              0,
+              squeezed ? -4.8 : 3.8,
+              rx,
+              squeezed ? 1.5 : 0,
+            ),
+          _line(_eyeInk, 2),
+        );
+        if (squeezed && joy <= 0.5) {
+          // Creases at the outer corner, screwed up tight.
+          canvas.drawLine(
+            Offset(-inner * (rx + 0.6), 2.2),
+            Offset(-inner * (rx + 2.6), 3.4),
+            _line(_eyeInk.withValues(alpha: 0.7), 1.2),
+          );
+        }
+        _bags(canvas, rx, ry, skin, bags);
+        canvas.restore();
         continue;
       }
       final eye = Rect.fromCenter(
@@ -4658,6 +6116,23 @@ class _ScenePainter extends CustomPainter {
           0.18 * pr,
           _fill(AppColors.white, 0.9),
         );
+      // Her lower lid, pushed up by her cheek (a real smile) or tightened
+      // (anger): it curves up across the bottom of her eye.
+      if (under > 0.02) {
+        final rise = 1.4 * ry * under;
+        final edge = Path()
+          ..moveTo(-rx - 1, ry - 0.3 * rise)
+          ..quadraticBezierTo(0, ry - 1.7 * rise, rx + 1, ry - 0.3 * rise);
+        canvas
+          ..drawPath(
+            Path.from(edge)
+              ..lineTo(rx + 1, ry + 1)
+              ..lineTo(-rx - 1, ry + 1)
+              ..close(),
+            _fill(lidSkin),
+          )
+          ..drawPath(edge, _line(_eyeInk.withValues(alpha: 0.4), 1));
+      }
       // Her lid: lower when she's sleepy, slanted when she's sad or cross.
       final top = -ry - 0.5;
       final shut = 2 * ry * (1 - lid);
@@ -4694,18 +6169,30 @@ class _ScenePainter extends CustomPainter {
             _line(_eyeInk, 1.5),
           );
       }
+      _bags(canvas, rx, ry, skin, bags);
       canvas.restore();
     }
 
-    // Brows: drawn down hard when she's cross, up in the middle when sad.
+    // Brows: drawn down hard when she's cross; up in the middle when she's
+    // sad or worried (and pulled together when worried); raised when she's
+    // interested or cheering.
+    final innerUp = math.max(woe, worry);
+    final raise = 2.2 * browUp + 1.4 * worry;
     for (final (a, inner) in [(-0.4, 1.0), (0.4, -1.0)]) {
       final y = ey - ry - 3.6 - 1.4 * wide;
       final (x, k) = on(a, y);
       if (k < 0.12) continue;
       final w = 3.8 * (0.25 + 0.75 * k);
-      final p = Offset(x + inner * w, y + 2.8 * brow - 2.6 * woe);
-      final q = Offset(x - inner * w, y - 1.0 * brow + 0.8 * woe);
-      final mid = (p + q) / 2 + const Offset(0, -1.3);
+      final pinch = inner * (0.9 * worry + 0.4 * brow) * k;
+      final p = Offset(
+        x + inner * w + pinch,
+        y + 2.8 * brow - 2.6 * innerUp - raise,
+      );
+      final q = Offset(
+        x - inner * w + 0.5 * pinch,
+        y - 1.0 * brow + 0.8 * innerUp - raise + 0.6 * worry,
+      );
+      final mid = (p + q) / 2 + Offset(0, -1.3 - 0.5 * browUp);
       canvas.drawPath(
         Path()
           ..moveTo(p.dx, p.dy)
@@ -4777,6 +6264,18 @@ class _ScenePainter extends CustomPainter {
           _fill(_tongue),
         )
         ..restore();
+    } else if (press > 0.4) {
+      // Lips pressed together, thin and tight, her chin bunched up below
+      // (anger held in, or biting back worry).
+      final half = mw * 0.42;
+      final droop = 1.2 * (-smile).clamp(0.0, 1.0);
+      canvas.drawPath(
+        Path()
+          ..moveTo(mx - half, my + droop)
+          ..quadraticBezierTo(mx, my - 0.6 * droop, mx + half, my + droop),
+        _line(_lips, 2.4),
+      );
+      _chin(canvas, Offset(mx, my), skin, press);
     } else if (brow > 0.6 && smile < -0.5) {
       // Gritted teeth.
       final r = RRect.fromRectAndRadius(
@@ -4796,6 +6295,18 @@ class _ScenePainter extends CustomPainter {
           _fill(AppColors.white),
         )
         ..restore();
+    } else if (worry > 0.4) {
+      // Lips stretched wide and tight towards her ears, wobbling (fear).
+      final half = mw * (0.5 + 0.15 * worry);
+      final path = Path()..moveTo(mx - half, my + 0.6);
+      for (var i = 1; i <= 10; i++) {
+        final f = i / 10;
+        path.lineTo(
+          mx - half + 2 * half * f,
+          my + 0.6 - 0.75 * worry * math.sin(3 * math.pi * f),
+        );
+      }
+      canvas.drawPath(path, _line(_lips, 1.8));
     } else if (smile >= 0.6) {
       // A big open grin, a little higher on one side.
       final depth = 2.4 + 2.8 * ((smile - 0.6) / 0.4).clamp(0.0, 1.0);
@@ -4831,16 +6342,19 @@ class _ScenePainter extends CustomPainter {
         )
         ..restore();
     } else {
-      // A curve: up for a smile, down for a frown.
+      // A curve: up for a smile, down for a frown (trembling when she's
+      // close to tears, her chin pushed up under it).
+      final tremble = 0.7 * quiver * math.sin(2 * math.pi * life * 6);
       final l = Offset(mx - mw / 2, my);
       final r = Offset(mx + mw / 2, my - 0.5 * smile);
-      final c = Offset(mx, my + 4.2 * smile);
+      final c = Offset(mx, my + 4.2 * smile + tremble);
       canvas.drawPath(
         Path()
           ..moveTo(l.dx, l.dy)
           ..quadraticBezierTo(c.dx, c.dy, r.dx, r.dy),
         _line(_lips, 1.9),
       );
+      if (quiver > 0.01) _chin(canvas, Offset(mx, my), skin, quiver);
     }
 
     final thermo = s[_P.thermo];
@@ -4859,6 +6373,38 @@ class _ScenePainter extends CustomPainter {
       mouth: Offset(mx + 4, my),
       nose: nose + const Offset(1.5, 0),
       eye: Offset((k1 >= k2 ? x1 : x2) + 0.5, ey + ry - 0.5),
+    );
+  }
+
+  /// When she blinks, seconds into the cycle: every few seconds, not
+  /// evenly, once in a while twice in a row.
+  static const _blinks = [1.15, 3.9, 4.15, 7.4, 10.6, 13.8, 17.2, 20.6];
+
+  /// Tired shadows under an eye ([rx] by [ry], drawn in its own space).
+  void _bags(Canvas canvas, double rx, double ry, Color skin, double a) {
+    if (a <= 0.01) return;
+    canvas.drawPath(
+      Path()
+        ..moveTo(-rx * 0.9, ry + 0.8)
+        ..quadraticBezierTo(0, ry + 3.6, rx * 0.9, ry + 0.8),
+      _line(_dark(skin, 0.5).withValues(alpha: 0.5 * a), 1.7)
+        ..maskFilter = _soft(0.7),
+    );
+  }
+
+  /// Her chin bunched up under her mouth at [mouth] (pressing her lips
+  /// together, or trying not to cry).
+  void _chin(Canvas canvas, Offset mouth, Color skin, double a) {
+    canvas.drawArc(
+      Rect.fromCenter(
+        center: mouth + const Offset(0, 4.6),
+        width: 5,
+        height: 2.4,
+      ),
+      math.pi * 1.15,
+      math.pi * 0.7,
+      false,
+      _line(_dark(skin, 0.3).withValues(alpha: 0.5 * a), 0.9),
     );
   }
 
