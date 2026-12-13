@@ -110,7 +110,7 @@ class _AmaniPageState extends State<AmaniPage> {
   Camera _camera() {
     final r = rig!;
     const fov = 34 * math.pi / 180;
-    final dist = r.height * 0.62 / math.tan(fov / 2);
+    final dist = r.height * 0.68 / math.tan(fov / 2);
     final around = r.forward * math.cos(yaw) + r.left * math.sin(yaw);
     final target = r.centre + r.up * (r.height * 0.02);
     return PerspectiveCamera(

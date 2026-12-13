@@ -384,10 +384,11 @@ class AmaniRig {
   Node? bone(String name) => _bones[_key(name)];
 
   void _setUp() {
-    Node? host;
+    Node? host, skinned;
     _walk(model, (n) {
       _bones.putIfAbsent(_key(n.name), () => n);
       if (host == null && n.parsedAnimations.isNotEmpty) host = n;
+      if (skinned == null && n.skin != null) skinned = n;
       for (final prim in n.mesh?.primitives ?? const <MeshPrimitive>[]) {
         final m = prim.material;
         if (m is PhysicallyBasedMaterial) {
@@ -406,6 +407,10 @@ class AmaniRig {
         _rest[b] = b.localTransform.clone();
       }
     }
+
+    // The engine reads her skeleton for the skin while it updates the mesh
+    // node, after the clips have run. Acting there lands in the same frame.
+    (skinned ?? model).addComponent(_Actor(this));
 
     final h = host;
     if (h != null) {
@@ -497,10 +502,9 @@ class AmaniRig {
     for (final e in _rest.entries) {
       e.key.localTransform = e.value.clone();
     }
-    scene.update(dt);
-
     _now.approach(a.pose, 1 - math.exp(-dt * 7));
-    _apply(_now);
+    // [_Actor] applies [_now] during the update.
+    scene.update(dt);
   }
 
   void _apply(Pose p) {
@@ -573,4 +577,14 @@ class AmaniRig {
       ..multiply(b.globalTransform.clone());
     b.globalTransform = r;
   }
+}
+
+/// Puts Amani's acting on her bones from inside the engine's update.
+class _Actor extends Component {
+  _Actor(this.rig);
+
+  final AmaniRig rig;
+
+  @override
+  void tick(double deltaSeconds) => rig._apply(rig._now);
 }
