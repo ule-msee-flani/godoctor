@@ -7,6 +7,9 @@
 //       [--dart-define=GRID=1500]   (every scene at 1.5 s, on one sheet)
 //       [--dart-define=TAP=true]    (tap her, frames over her reaction)
 //       [--dart-define=CROP=160,50,80,80]   (close up: x,y,w,h of a frame)
+//       [--dart-define=CONTROL=0.6]   (StickScene.control: how far she reaches...)
+//       [--dart-define=GARDEN=2.5]    (today's flowers)
+//       [--dart-define=PULSE=true]    (a sip or a bite: frames over it)
 //
 // Writes <folder>/<scene>.png: one row of FRAMES frames spread over the loop.
 // It's a "test" only because that's the easiest way to get dart:ui drawing
@@ -37,6 +40,10 @@ const _w = 320.0, _h = 240.0;
 /// that part, blown up to a frame's height: for checking faces up close.
 const _crop = String.fromEnvironment('CROP');
 
+const _control = String.fromEnvironment('CONTROL');
+const _garden = String.fromEnvironment('GARDEN');
+const _pulse = bool.fromEnvironment('PULSE');
+
 void main() {
   testWidgets('render scenes', (tester) async {
     expect(_out, isNotEmpty, reason: 'pass --dart-define=OUT=<folder>');
@@ -50,7 +57,8 @@ void main() {
     for (final kind in StickSceneKind.values) {
       if (wanted != null && !wanted.contains(kind.name)) continue;
       final key = GlobalKey();
-      await tester.pumpWidget(
+      var pulse = 0;
+      Future<void> show() => tester.pumpWidget(
         MaterialApp(
           debugShowCheckedModeBanner: false,
           home: RepaintBoundary(
@@ -58,11 +66,22 @@ void main() {
             child: SizedBox(
               width: _w,
               height: _h,
-              child: StickScene(key: ValueKey(kind), scene: kind),
+              child: StickScene(
+                key: ValueKey(kind),
+                scene: kind,
+                control: double.tryParse(_control),
+                garden: double.tryParse(_garden),
+                pulse: pulse,
+              ),
             ),
           ),
         ),
       );
+      await show();
+      if (_pulse) {
+        pulse++;
+        await show();
+      }
       final images = <ui.Image>[];
       if (_grid > 0) {
         await tester.pump(Duration(milliseconds: _grid));
@@ -75,7 +94,7 @@ void main() {
         continue;
       }
       if (_tap) await tester.tap(find.byType(StickScene));
-      final span = _tap ? 800 : 4000;
+      final span = _tap ? 800 : _pulse ? 1100 : 4000;
       final crop = _crop.isEmpty
           ? const Rect.fromLTWH(0, 0, _w, _h)
           : (() {
