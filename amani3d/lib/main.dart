@@ -1,9 +1,9 @@
 // A test of Amani in 3D, built apart from the GoDoctor app.
 //
 // Pick a feeling and she acts it out; drag across her to turn her round; the
-// swatches change her skin, hair and clothes. On the web, the address can set
-// the starting state, e.g. ?feel=happy&t=16&yaw=0.6&skin=2&still=1 (the build
-// uses it to take pictures of her; still=1 keeps her at that moment).
+// Face button brings the camera close. On the web, the address can set the
+// starting state, e.g. ?feel=happy&t=16&yaw=0.6&face=1&still=1 (the build uses
+// it to take pictures of her; still=1 keeps her at that moment).
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -49,14 +49,11 @@ class _AmaniPageState extends State<AmaniPage> {
   Feeling feeling = Feeling.hello;
   double t = 0;
   double yaw = 0;
+  bool close = false;
   bool still = false;
-  Part editing = Part.skin;
-  final chosen = <Part, int>{
-    Part.skin: 1,
-    Part.hair: 0,
-    Part.top: 0,
-    Part.trousers: 1,
-  };
+
+  /// 0 is the whole of her, 1 her face; eased toward [close].
+  double zoom = 0;
 
   @override
   void initState() {
@@ -68,11 +65,9 @@ class _AmaniPageState extends State<AmaniPage> {
     );
     t = double.tryParse(q['t'] ?? '') ?? 0;
     yaw = double.tryParse(q['yaw'] ?? '') ?? 0;
+    close = q['face'] == '1';
+    zoom = close ? 1 : 0;
     still = q['still'] == '1';
-    for (final part in Part.values) {
-      final i = int.tryParse(q[part.name] ?? '');
-      if (i != null && i >= 0 && i < looks[part]!.length) chosen[part] = i;
-    }
     _start();
   }
 
@@ -93,13 +88,9 @@ class _AmaniPageState extends State<AmaniPage> {
       );
       scene.directionalLight = DirectionalLight(
         direction: r.forward * -0.7 - r.up + r.left * 0.35,
-        intensity: 2.4,
+        intensity: 2.2,
         castsShadow: true,
       );
-
-      for (final part in Part.values) {
-        r.paint(part, looks[part]![chosen[part]!]);
-      }
       if (mounted) setState(() => rig = r);
     } catch (e, stack) {
       debugPrint('Amani failed to load: $e\n$stack');
@@ -110,12 +101,15 @@ class _AmaniPageState extends State<AmaniPage> {
   Camera _camera() {
     final r = rig!;
     const fov = 34 * math.pi / 180;
-    final dist = r.height * 0.68 / math.tan(fov / 2);
+    final z = zoom * zoom * (3 - 2 * zoom);
+    final span = r.height * (0.68 + (0.16 - 0.68) * z);
+    final dist = span / math.tan(fov / 2);
     final around = r.forward * math.cos(yaw) + r.left * math.sin(yaw);
-    final target = r.centre + r.up * (r.height * 0.02);
+    final body = r.centre + r.up * (r.height * 0.02);
+    final target = body + (r.face - body) * z;
     return PerspectiveCamera(
       fovRadiansY: fov,
-      position: target + around * dist + r.up * (r.height * 0.1),
+      position: target + around * dist + r.up * (r.height * 0.1 * (1 - z)),
       target: target,
       up: r.up,
     );
@@ -126,11 +120,6 @@ class _AmaniPageState extends State<AmaniPage> {
     t = 0;
   });
 
-  void _paint(Part part, int i) {
-    setState(() => chosen[part] = i);
-    rig?.paint(part, looks[part]![i]);
-  }
-
   @override
   Widget build(BuildContext context) {
     final r = rig;
@@ -139,22 +128,35 @@ class _AmaniPageState extends State<AmaniPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 14, 20, 0),
-              child: Text(
-                'Amani',
-                style: TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.w800,
-                  color: _ink,
-                ),
-              ),
-            ),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 2, 20, 0),
-              child: Text(
-                'Drag across her to turn her round.',
-                style: TextStyle(fontSize: 14, color: Color(0xFF6A645C)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 12, 0),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Amani',
+                          style: TextStyle(
+                            fontSize: 26,
+                            fontWeight: FontWeight.w800,
+                            color: _ink,
+                          ),
+                        ),
+                        Text(
+                          'Drag across her to turn her round.',
+                          style: TextStyle(fontSize: 14, color: Color(0xFF6A645C)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  FilterChip(
+                    label: const Text('Face'),
+                    selected: close,
+                    onSelected: (v) => setState(() => close = v),
+                  ),
+                ],
               ),
             ),
             Expanded(
@@ -169,48 +171,17 @@ class _AmaniPageState extends State<AmaniPage> {
                 child: _stage(r),
               ),
             ),
-            SizedBox(
-              height: 52,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                itemCount: Feeling.values.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (context, i) {
-                  final f = Feeling.values[i];
-                  return ChoiceChip(
-                    label: Text(f.label),
-                    selected: f == feeling,
-                    onSelected: (_) => _pick(f),
-                  );
-                },
-              ),
-            ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-              child: SegmentedButton<Part>(
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(value: Part.skin, label: Text('Skin')),
-                  ButtonSegment(value: Part.hair, label: Text('Hair')),
-                  ButtonSegment(value: Part.top, label: Text('Top')),
-                  ButtonSegment(value: Part.trousers, label: Text('Trousers')),
-                ],
-                selected: {editing},
-                onSelectionChanged: (s) => setState(() => editing = s.first),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
               child: Wrap(
-                spacing: 12,
-                runSpacing: 12,
+                spacing: 8,
+                runSpacing: 8,
                 children: [
-                  for (var i = 0; i < looks[editing]!.length; i++)
-                    _Swatch(
-                      color: looks[editing]![i],
-                      selected: chosen[editing] == i,
-                      onTap: () => _paint(editing, i),
+                  for (final f in Feeling.values)
+                    ChoiceChip(
+                      label: Text(f.label),
+                      selected: f == feeling,
+                      onSelected: (_) => _pick(f),
                     ),
                 ],
               ),
@@ -243,6 +214,7 @@ class _AmaniPageState extends State<AmaniPage> {
             onTick: (elapsed, dt) {
               final step = dt.clamp(0.0, 0.1);
               if (!still) t += step;
+              zoom += ((close ? 1 : 0) - zoom) * math.min(1.0, step * 5);
               r.tick(scene, feeling, t, step);
             },
             errorBuilder: (context, e, retry) => Center(
@@ -252,6 +224,7 @@ class _AmaniPageState extends State<AmaniPage> {
           if (r.missing.isNotEmpty)
             Positioned(
               left: 12,
+              right: 12,
               bottom: 8,
               child: Text(
                 'Not found in the model: ${r.missing.join(', ')}',
@@ -259,34 +232,6 @@ class _AmaniPageState extends State<AmaniPage> {
               ),
             ),
         ],
-      ),
-    );
-  }
-}
-
-class _Swatch extends StatelessWidget {
-  const _Swatch({required this.color, required this.selected, required this.onTap});
-
-  final Color color;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: color,
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: selected ? _ink : const Color(0x33000000),
-            width: selected ? 3 : 1,
-          ),
-        ),
       ),
     );
   }
