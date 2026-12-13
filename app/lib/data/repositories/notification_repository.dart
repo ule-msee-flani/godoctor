@@ -20,16 +20,22 @@ class NotificationRepository {
         );
   }
 
-  Future<void> markRead(String id) => _client
-      .from('notifications')
-      .update({'read_at': DateTime.now().toUtc().toIso8601String()})
-      .eq('id', id);
+  // A Supabase query is only sent once it is awaited, so these await it
+  // themselves: a caller that doesn't wait (a button) still marks them.
+  Future<void> markRead(String id) async {
+    await _client
+        .from('notifications')
+        .update({'read_at': DateTime.now().toUtc().toIso8601String()})
+        .eq('id', id);
+  }
 
-  Future<void> markAllRead(String userId) => _client
-      .from('notifications')
-      .update({'read_at': DateTime.now().toUtc().toIso8601String()})
-      .eq('user_id', userId)
-      .isFilter('read_at', null);
+  Future<void> markAllRead(String userId) async {
+    await _client
+        .from('notifications')
+        .update({'read_at': DateTime.now().toUtc().toIso8601String()})
+        .eq('user_id', userId)
+        .isFilter('read_at', null);
+  }
 
   // --- Push notifications ---
 

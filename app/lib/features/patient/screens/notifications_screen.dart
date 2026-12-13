@@ -33,8 +33,20 @@ class NotificationsScreen extends ConsumerWidget {
         actions: [
           if (hasUnread && userId != null)
             TextButton(
-              onPressed: () =>
-                  ref.read(notificationRepositoryProvider).markAllRead(userId),
+              onPressed: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                try {
+                  await ref
+                      .read(notificationRepositoryProvider)
+                      .markAllRead(userId);
+                  // Reload rather than wait on dozens of live updates.
+                  ref.invalidate(notificationsProvider);
+                } catch (e) {
+                  messenger.showSnackBar(
+                    SnackBar(content: Text(friendlyError(e))),
+                  );
+                }
+              },
               child: const Text('Mark all read'),
             ),
           IconButton(
