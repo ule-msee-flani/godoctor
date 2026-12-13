@@ -1,85 +1,31 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/design_kit.dart';
+import '../../core/widgets/icon_plate.dart';
 import '../../core/widgets/motion.dart';
 import '../patient/home/mood_check_in.dart';
 import 'selfcare_content.dart';
-import '../patient/widgets/specialty_tiles.dart' show PageDashes;
-import 'stick_scene.dart';
-import '../../core/widgets/icon_plate.dart';
+import 'selfcare_day.dart';
+import 'today_journey.dart';
+
+export 'journey_player.dart' show PracticeScreen;
+export 'selfcare_day.dart' show SelfCareLog, selfCareLogProvider;
 
 const _page = Color(0xFFF4F4F8);
 const _featuredTopic = 'regulate-emotions';
 
 // ---------------------------------------------------------------------------
-// What you've done (kept on this phone)
+// Self-care practices: today, then everything
 // ---------------------------------------------------------------------------
 
-class SelfCareLog {
-  const SelfCareLog(this.entries);
-
-  /// (item id, when), newest last.
-  final List<(String, DateTime)> entries;
-
-  Set<String> get doneIds => {for (final (id, _) in entries) id};
-
-  /// Practices finished in the last 7 days.
-  int thisWeek(DateTime now) => entries
-      .where((e) => now.difference(e.$2) < const Duration(days: 7))
-      .length;
-
-  static const _key = 'selfcare_log';
-
-  static Future<SelfCareLog> load() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getStringList(_key) ?? const [];
-      return SelfCareLog([
-        for (final line in raw)
-          if (line.split('|') case [
-            final id,
-            final at,
-          ] when DateTime.tryParse(at) != null)
-            (id, DateTime.parse(at)),
-      ]);
-    } catch (_) {
-      return const SelfCareLog([]);
-    }
-  }
-
-  static Future<void> add(String itemId, DateTime at) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = [
-        ...?prefs.getStringList(_key),
-        '$itemId|${at.toIso8601String()}',
-      ];
-      await prefs.setStringList(
-        _key,
-        raw.length > 200 ? raw.sublist(raw.length - 200) : raw,
-      );
-    } catch (_) {}
-  }
-}
-
-final selfCareLogProvider = FutureProvider.autoDispose<SelfCareLog>(
-  (ref) => SelfCareLog.load(),
-);
-
-// ---------------------------------------------------------------------------
-// Self-care practices: the grid
-// ---------------------------------------------------------------------------
-
-/// "Self-care practices": everything, as a two-column grid of soft cards,
-/// filtered by All / Practices / Tips / Guides.
+/// "Self-care practices": today's three with her at the top, then
+/// everything, as a two-column grid of soft cards, filtered by All /
+/// Practices / Tips / Guides.
 class SelfCareScreen extends ConsumerStatefulWidget {
   const SelfCareScreen({super.key});
 
@@ -93,79 +39,58 @@ class _SelfCareScreenState extends ConsumerState<SelfCareScreen> {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final week =
-        ref.watch(selfCareLogProvider).valueOrNull?.thisWeek(DateTime.now()) ??
-        0;
     final topics = [
       for (final t in kCareTopics)
         if (_kind == null || t.kind == _kind) t,
     ];
     return Scaffold(
       backgroundColor: _page,
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-          children: [
-            Row(
+      body: ListView(
+        padding: EdgeInsets.zero,
+        children: [
+          TodayJourney(
+            title: 'Self-care practices',
+            onClose: () => context.canPop()
+                ? context.pop()
+                : context.go('/patient/health'),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(width: 44),
-                Expanded(
-                  child: Text(
-                    'Self-care practices',
-                    textAlign: TextAlign.center,
-                    style: text.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                Text(
+                  'Explore',
+                  style: text.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 12),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _KindChip(
+                        label: 'All',
+                        selected: _kind == null,
+                        onTap: () => setState(() => _kind = null),
+                      ),
+                      for (final k in CareKind.values)
+                        _KindChip(
+                          label: k.label,
+                          selected: _kind == k,
+                          onTap: () => setState(() => _kind = k),
+                        ),
+                    ],
                   ),
                 ),
-                Material(
-                  color: AppColors.white,
-                  shape: const CircleBorder(),
-                  child: IconButton(
-                    tooltip: 'Close',
-                    icon: const Icon(LucideIcons.x, size: 20),
-                    onPressed: () => context.canPop()
-                        ? context.pop()
-                        : context.go('/patient/health'),
-                  ),
+                const SizedBox(height: 16),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 250),
+                  child: _TopicGrid(key: ValueKey(_kind), topics: topics),
                 ),
               ],
             ),
-            if (week > 0) ...[
-              const SizedBox(height: 6),
-              Center(
-                child: Text(
-                  '$week done this week. Keep going!',
-                  style: text.bodySmall?.copyWith(color: AppColors.inkSoft),
-                ),
-              ),
-            ],
-            const SizedBox(height: 16),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  _KindChip(
-                    label: 'All',
-                    selected: _kind == null,
-                    onTap: () => setState(() => _kind = null),
-                  ),
-                  for (final k in CareKind.values)
-                    _KindChip(
-                      label: k.label,
-                      selected: _kind == k,
-                      onTap: () => setState(() => _kind = k),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 250),
-              child: _TopicGrid(key: ValueKey(_kind), topics: topics),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -235,6 +160,7 @@ class _TopicGrid extends StatelessWidget {
       }
     }
     Widget column(List<CareTopic> list) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final (i, t) in list.indexed) ...[
           FadeSlideIn(
@@ -388,7 +314,11 @@ class SelfCareTopicScreen extends ConsumerWidget {
         body: const Center(child: Text('We couldn\'t find that.')),
       );
     }
-    final done = ref.watch(selfCareLogProvider).valueOrNull?.doneIds ?? {};
+    // Ticks are for today: every practice is fresh again in the morning.
+    final now = ref.watch(careClockProvider)();
+    final done =
+        ref.watch(selfCareLogProvider).valueOrNull?.doneToday(now) ??
+        const <String>{};
     final minutes = topic.items.fold<int>(0, (s, i) => s + i.minutes);
     return Scaffold(
       backgroundColor: _page,
@@ -497,20 +427,13 @@ class _ItemTile extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
             child: Row(
               children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: done ? iconBoxInk : iconBoxFill,
-                    border: Border.all(color: done ? iconBoxInk : iconBoxEdge),
-
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    done ? LucideIcons.check : topic.icon,
-                    size: 18,
-                    color: done ? Colors.white : iconBoxInk,
-                  ),
+                IconPlate(
+                  icon: done ? LucideIcons.check : topic.icon,
+                  selected: done,
+                  circle: true,
+                  shadow: false,
+                  size: 40,
+                  iconSize: 18,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -527,7 +450,9 @@ class _ItemTile extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '${item.minutes} min · $what',
+                        done
+                            ? 'Done today · ${item.minutes} min · $what'
+                            : '${item.minutes} min · $what',
                         style: text.labelSmall?.copyWith(
                           color: AppColors.inkFaint,
                         ),
@@ -550,638 +475,42 @@ class _ItemTile extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
-// Doing one
-// ---------------------------------------------------------------------------
-
-/// One practice: a step at a time (or, for breathing, a circle that grows
-/// and shrinks with you); tips and guides read as a short page. Ends with a
-/// quiet "nicely done".
-class PracticeScreen extends ConsumerStatefulWidget {
-  const PracticeScreen({super.key, required this.itemId, this.from});
-
-  final String itemId;
-
-  /// A [StickSceneKind] name: how she was on the screen before (the mood
-  /// card), so she carries on from there.
-  final String? from;
-
-  @override
-  ConsumerState<PracticeScreen> createState() => _PracticeScreenState();
-}
-
-class _PracticeScreenState extends ConsumerState<PracticeScreen> {
-  int _step = 0;
-  bool _done = false;
-
-  Future<void> _finish(CareItem item) async {
-    HapticFeedback.mediumImpact();
-    setState(() => _done = true);
-    await SelfCareLog.add(item.id, DateTime.now());
-    ref.invalidate(selfCareLogProvider);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final found = careItem(widget.itemId);
-    if (found == null) {
-      return Scaffold(
-        appBar: AppBar(),
-        body: const Center(child: Text('We couldn\'t find that.')),
-      );
-    }
-    final (topic, item) = found;
-    final text = Theme.of(context).textTheme;
-    final tint = Color.alphaBlend(
-      topic.color.withValues(alpha: 0.14),
-      AppColors.white,
-    );
-    final reading = topic.kind != CareKind.practice;
-    final emotional = const {
-      'regulate-emotions',
-      'keep-calm',
-      'good-mood',
-      'managing-stress',
-    }.contains(topic.id);
-
-    final Widget body;
-    if (_done) {
-      final week =
-          ref
-              .watch(selfCareLogProvider)
-              .valueOrNull
-              ?.thisWeek(DateTime.now()) ??
-          1;
-      final next = topic.items
-          .skipWhile((i) => i.id != item.id)
-          .skip(1)
-          .firstOrNull;
-      body = _DoneView(
-        week: week,
-        reading: reading,
-        next: next,
-        cheer: item.scenes == null ? null : item.doneScene,
-        cheerFrom: item.scenes?.last,
-        onBack: () => context.canPop()
-            ? context.pop()
-            : context.go('/patient/selfcare/${topic.id}'),
-      );
-    } else if (item.breathing != null) {
-      body = _Breather(
-        key: ValueKey(item.id),
-        pattern: item.breathing!,
-        color: topic.color,
-        steps: item.steps,
-        onFinished: () => _finish(item),
-      );
-    } else if (reading) {
-      body = ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-        children: [
-          for (final s in item.steps)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: 7),
-                    child: Container(
-                      width: 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                        color: topic.color,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(child: Text(s, style: text.bodyLarge)),
-                ],
-              ),
-            ),
-          const SizedBox(height: 12),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.ink),
-            onPressed: () => _finish(item),
-            child: const Text('Got it'),
-          ),
-        ],
-      );
-    } else {
-      final last = _step == item.steps.length - 1;
-      body = Padding(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            PageDashes(count: item.steps.length, current: _step),
-            const SizedBox(height: 18),
-            if (item.scenes case final scenes?)
-              // The scene stays put and moves from one step to the next;
-              // the words change under it.
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.white,
-                    borderRadius: BorderRadius.circular(28),
-                  ),
-                  child: LayoutBuilder(
-                    builder: (context, c) => Column(
-                      children: [
-                        // As big as the drawing needs (4:3), leaving room
-                        // for the words on a short screen.
-                        SizedBox(
-                          height: (c.maxWidth * 0.75).clamp(
-                            0.0,
-                            c.maxHeight * 0.64,
-                          ),
-                          width: double.infinity,
-                          child: StickScene(
-                            scene: scenes[_step],
-                            from:
-                                StickSceneKind.values
-                                    .where((k) => k.name == widget.from)
-                                    .firstOrNull ??
-                                item.opening,
-                          ),
-                        ),
-                        Expanded(
-                          child: AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 350),
-                            child: Center(
-                              key: ValueKey(_step),
-                              child: SingleChildScrollView(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                ),
-                                child: Text(
-                                  item.steps[_step],
-                                  textAlign: TextAlign.center,
-                                  style: text.titleLarge?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                    height: 1.3,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              )
-            else
-              Expanded(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 350),
-                  transitionBuilder: (child, a) => FadeTransition(
-                    opacity: a,
-                    child: SlideTransition(
-                      position: Tween(
-                        begin: const Offset(0.08, 0),
-                        end: Offset.zero,
-                      ).animate(a),
-                      child: child,
-                    ),
-                  ),
-                  child: Container(
-                    key: ValueKey(_step),
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(24),
-                    decoration: BoxDecoration(
-                      color: AppColors.white,
-                      borderRadius: BorderRadius.circular(28),
-                    ),
-                    child: Center(
-                      child: SingleChildScrollView(
-                        child: Text(
-                          item.steps[_step],
-                          textAlign: TextAlign.center,
-                          style: text.headlineSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            height: 1.35,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            const SizedBox(height: 18),
-            Row(
-              children: [
-                if (_step > 0)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 10),
-                    child: OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor: AppColors.white,
-                        minimumSize: const Size(56, 52),
-                      ),
-                      onPressed: () => setState(() => _step--),
-                      child: const Icon(LucideIcons.arrowLeft, size: 18),
-                    ),
-                  ),
-                Expanded(
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.ink,
-                      minimumSize: const Size(0, 52),
-                    ),
-                    onPressed: () {
-                      HapticFeedback.selectionClick();
-                      if (last) {
-                        _finish(item);
-                      } else {
-                        setState(() => _step++);
-                      }
-                    },
-                    child: Text(last ? 'I did it' : 'Next'),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      );
-    }
-
-    return Scaffold(
-      backgroundColor: tint,
-      appBar: AppBar(
-        backgroundColor: tint,
-        leading: IconButton(
-          tooltip: 'Close',
-          icon: const Icon(LucideIcons.x),
-          onPressed: () => context.canPop()
-              ? context.pop()
-              : context.go('/patient/selfcare'),
-        ),
-        title: Text(topic.title, style: text.titleSmall),
-        centerTitle: true,
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: Row(
-              children: [
-                const Icon(
-                  LucideIcons.clock,
-                  size: 14,
-                  color: AppColors.inkSoft,
-                ),
-                const SizedBox(width: 4),
-                Text('${item.minutes} min', style: text.labelMedium),
-              ],
-            ),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        top: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (!_done)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      item.title,
-                      style: text.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      item.why,
-                      style: text.bodyMedium?.copyWith(
-                        color: AppColors.inkSoft,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            Expanded(child: body),
-            if (emotional && !_done)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                child: Text(
-                  'Feeling unsafe or in crisis? Call 999 or 1199 now.',
-                  textAlign: TextAlign.center,
-                  style: text.bodySmall?.copyWith(color: AppColors.inkSoft),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DoneView extends StatelessWidget {
-  const _DoneView({
-    required this.week,
-    required this.reading,
-    required this.next,
-    required this.onBack,
-    this.cheer,
-    this.cheerFrom,
-  });
-
-  final int week;
-  final bool reading;
-  final CareItem? next;
-  final VoidCallback onBack;
-
-  /// For practices with a scene: how she ends up (jumping for joy, or
-  /// asleep), moving there from her last pose, instead of the check mark.
-  final StickSceneKind? cheer;
-  final StickSceneKind? cheerFrom;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (cheer != null)
-              SizedBox(
-                height: 210,
-                child: AspectRatio(
-                  aspectRatio: 4 / 3,
-                  child: StickScene(scene: cheer!, from: cheerFrom),
-                ),
-              )
-            else
-              const AnimatedCheck(size: 88, haptic: false),
-            const SizedBox(height: 18),
-            FadeSlideIn(
-              index: 1,
-              child: Text(
-                reading ? 'Good to know.' : 'Nicely done.',
-                style: text.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-            const SizedBox(height: 6),
-            FadeSlideIn(
-              index: 2,
-              child: Text(
-                week <= 1
-                    ? 'A small step for you today.'
-                    : '$week done this week. That adds up.',
-                textAlign: TextAlign.center,
-                style: text.bodyMedium,
-              ),
-            ),
-            const SizedBox(height: 24),
-            if (next != null)
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.ink,
-                  minimumSize: const Size(220, 50),
-                ),
-                onPressed: () =>
-                    context.pushReplacement('/patient/practice/${next!.id}'),
-                child: Text('Next: ${next!.title}'),
-              ),
-            const SizedBox(height: 8),
-            TextButton(onPressed: onBack, child: const Text('Done')),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Breathe with the circle: it grows as you breathe in, rests while you
-/// hold, and shrinks as you breathe out.
-class _Breather extends StatefulWidget {
-  const _Breather({
-    super.key,
-    required this.pattern,
-    required this.color,
-    required this.steps,
-    required this.onFinished,
-  });
-
-  final BreathPattern pattern;
-  final Color color;
-  final List<String> steps;
-  final VoidCallback onFinished;
-
-  @override
-  State<_Breather> createState() => _BreatherState();
-}
-
-class _BreatherState extends State<_Breather>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: Duration(seconds: widget.pattern.roundSeconds),
-  );
-  int _round = 0;
-  bool _running = false;
-  Timer? _tick;
-
-  @override
-  void initState() {
-    super.initState();
-    _c.addStatusListener((s) {
-      if (s != AnimationStatus.completed) return;
-      if (_round + 1 >= widget.pattern.rounds) {
-        _tick?.cancel();
-        setState(() => _running = false);
-        widget.onFinished();
-      } else {
-        setState(() => _round++);
-        _c.forward(from: 0);
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _tick?.cancel();
-    _c.dispose();
-    super.dispose();
-  }
-
-  void _toggle() {
-    HapticFeedback.selectionClick();
-    setState(() => _running = !_running);
-    if (_running) {
-      _c.forward();
-      // A soft tap as each phase changes.
-      var last = '';
-      _tick = Timer.periodic(const Duration(milliseconds: 200), (_) {
-        final p = _phase().$1;
-        if (p != last) {
-          last = p;
-          HapticFeedback.lightImpact();
-        }
-      });
-    } else {
-      _c.stop();
-      _tick?.cancel();
-    }
-  }
-
-  /// (what to do, seconds left in it, circle size 0..1)
-  (String, int, double) _phase() {
-    final p = widget.pattern;
-    final t = _c.value * p.roundSeconds;
-    if (t < p.inhale) {
-      return ('Breathe in', (p.inhale - t).ceil(), t / p.inhale);
-    }
-    if (t < p.inhale + p.hold) {
-      return ('Hold', (p.inhale + p.hold - t).ceil(), 1);
-    }
-    if (t < p.inhale + p.hold + p.exhale) {
-      final into = t - p.inhale - p.hold;
-      return ('Breathe out', (p.exhale - into).ceil(), 1 - into / p.exhale);
-    }
-    return ('Hold', (p.roundSeconds - t).ceil(), 0);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return LayoutBuilder(
-      builder: (context, c) {
-        final big = (c.maxHeight * 0.5).clamp(160.0, 280.0);
-        return Column(
-          children: [
-            Expanded(
-              child: Center(
-                child: AnimatedBuilder(
-                  animation: _c,
-                  builder: (context, _) {
-                    final (label, left, size) = _running || _c.value > 0
-                        ? _phase()
-                        : ('Ready when you are', 0, 0.0);
-                    final eased = Curves.easeInOut.transform(
-                      size.clamp(0.0, 1.0),
-                    );
-                    return Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // She breathes with you: the ring around her
-                        // grows as you breathe in and shrinks as you
-                        // breathe out.
-                        SizedBox(
-                          height: big,
-                          child: AspectRatio(
-                            aspectRatio: 4 / 3,
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                StickScene(
-                                  scene: StickSceneKind.calmSit,
-                                  breath: eased,
-                                ),
-                                if (left > 0)
-                                  Positioned(
-                                    top: 10,
-                                    right: 12,
-                                    child: Container(
-                                      width: 44,
-                                      height: 44,
-                                      alignment: Alignment.center,
-                                      decoration: BoxDecoration(
-                                        color: widget.color,
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: Text(
-                                        '$left',
-                                        style: text.titleLarge?.copyWith(
-                                          color: AppColors.white,
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          label,
-                          style: text.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Round ${_round + 1} of ${widget.pattern.rounds}',
-                          style: text.bodySmall?.copyWith(
-                            color: AppColors.inkSoft,
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-              child: Text(
-                widget.steps.join(' '),
-                textAlign: TextAlign.center,
-                style: text.bodySmall?.copyWith(color: AppColors.inkSoft),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.ink,
-                  minimumSize: const Size(double.infinity, 52),
-                ),
-                onPressed: _toggle,
-                icon: Icon(
-                  _running ? LucideIcons.pause : LucideIcons.play,
-                  size: 18,
-                ),
-                label: Text(
-                  _running
-                      ? 'Pause'
-                      : _c.value > 0
-                      ? 'Carry on'
-                      : 'Start',
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
 // On the Health tab and on Home
 // ---------------------------------------------------------------------------
 
-/// On the Health tab: a row of self-care topics, today's suggestion first.
+/// What to do next: the practice for how you said you feel today (if not
+/// done yet), or the next of today's three, with when it's for. Null once
+/// all three are done.
+(CareTopic, CareItem, String)? nextPractice(WidgetRef ref) {
+  final now = ref.watch(careClockProvider)();
+  final mood = ref.watch(todaysMoodProvider).valueOrNull;
+  final done =
+      ref.watch(selfCareLogProvider).valueOrNull?.doneToday(now) ??
+      const <String>{};
+  if (mood != null) {
+    if (suggestPractice(now, mood: mood.key) case (
+      final t,
+      final i,
+    ) when !done.contains(i.id)) {
+      return (t, i, 'For how you feel');
+    }
+  }
+  if (ref.watch(todayPlanProvider).next case final stop?) {
+    return (stop.topic, stop.item, stop.part.label);
+  }
+  return null;
+}
+
+/// On the Health tab: a row of self-care topics, what's next today first.
 class SelfCareSection extends ConsumerWidget {
   const SelfCareSection({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final mood = ref.watch(todaysMoodProvider).valueOrNull;
-    final suggested = suggestPractice(DateTime.now(), mood: mood?.key);
-    final first = suggested?.$1 ?? careTopic(_featuredTopic)!;
+    final text = Theme.of(context).textTheme;
+    final next = nextPractice(ref);
+    final plan = ref.watch(todayPlanProvider);
+    final first = next?.$1 ?? careTopic(_featuredTopic)!;
     final topics = [
       first,
       for (final t in kCareTopics)
@@ -1206,6 +535,22 @@ class SelfCareSection extends ConsumerWidget {
             itemBuilder: (context, i) {
               final t = topics[i];
               final lead = i == 0;
+              final (String title, String sub, String route) = switch ((
+                lead,
+                next,
+              )) {
+                (true, (_, final item, final part)?) => (
+                  item.title,
+                  '$part · ${item.minutes} min',
+                  '/patient/practice/${item.id}',
+                ),
+                (true, null) => (
+                  'All three done today',
+                  'New ones tomorrow',
+                  '/patient/selfcare',
+                ),
+                _ => (t.title, t.countLabel, '/patient/selfcare/${t.id}'),
+              };
               return SizedBox(
                 width: 140,
                 child: Material(
@@ -1213,36 +558,49 @@ class SelfCareSection extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(22),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(22),
-                    onTap: () => lead && suggested != null
-                        ? context.push('/patient/practice/${suggested.$2.id}')
-                        : context.push('/patient/selfcare/${t.id}'),
+                    onTap: () => context.push(route),
                     child: Padding(
                       padding: const EdgeInsets.all(14),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(t.icon, size: 20, color: AppColors.ink),
+                          Row(
+                            children: [
+                              Icon(
+                                lead && next == null
+                                    ? LucideIcons.check
+                                    : t.icon,
+                                size: 20,
+                                color: AppColors.ink,
+                              ),
+                              const Spacer(),
+                              if (lead)
+                                Text(
+                                  '${plan.doneCount} of ${plan.stops.length}',
+                                  style: text.labelMedium?.copyWith(
+                                    color: AppColors.ink,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                            ],
+                          ),
                           const Spacer(),
                           Text(
-                            lead && suggested != null
-                                ? suggested.$2.title
-                                : t.title,
+                            title,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.titleSmall
-                                ?.copyWith(fontWeight: FontWeight.w700),
+                            style: text.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            lead && suggested != null
-                                ? 'For today · ${suggested.$2.minutes} min'
-                                : t.countLabel,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: lead
-                                      ? AppColors.ink
-                                      : AppColors.inkFaint,
-                                ),
+                            sub,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: text.bodySmall?.copyWith(
+                              color: lead ? AppColors.ink : AppColors.inkFaint,
+                            ),
                           ),
                         ],
                       ),
@@ -1258,7 +616,7 @@ class SelfCareSection extends ConsumerWidget {
   }
 }
 
-/// On Home, now and then: one small practice for this time of day.
+/// On Home: the next of today's three practices, until all three are done.
 class SelfCareSuggestionCard extends ConsumerWidget {
   const SelfCareSuggestionCard({super.key, this.padding = EdgeInsets.zero});
 
@@ -1271,9 +629,9 @@ class SelfCareSuggestionCard extends ConsumerWidget {
     if (ref.watch(todaysMoodProvider).valueOrNull != null) {
       return const SizedBox.shrink();
     }
-    final pick = suggestPractice(DateTime.now());
-    if (pick == null) return const SizedBox.shrink();
-    final (topic, item) = pick;
+    final plan = ref.watch(todayPlanProvider);
+    final stop = plan.next;
+    if (stop == null) return const SizedBox.shrink();
     final text = Theme.of(context).textTheme;
     return Padding(
       padding: padding,
@@ -1286,25 +644,28 @@ class SelfCareSuggestionCard extends ConsumerWidget {
           ),
           child: InkWell(
             borderRadius: BorderRadius.circular(24),
-            onTap: () => context.push('/patient/practice/${item.id}'),
+            onTap: () => context.push('/patient/practice/${stop.item.id}'),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
               child: Row(
                 children: [
-                  IconPlate(icon: topic.icon, size: 48, iconSize: 22),
+                  IconPlate(icon: stop.topic.icon, size: 48, iconSize: 22),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Self-care · ${item.minutes} min',
+                          'Self-care · ${plan.doneCount} of '
+                          '${plan.stops.length} today',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: text.labelMedium?.copyWith(
                             color: AppColors.inkSoft,
                           ),
                         ),
                         Text(
-                          item.title,
+                          stop.item.title,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: text.titleSmall?.copyWith(
@@ -1315,35 +676,7 @@ class SelfCareSuggestionCard extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.ink,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          LucideIcons.play,
-                          size: 14,
-                          color: AppColors.white,
-                        ),
-                        SizedBox(width: 4),
-                        Text(
-                          'Start',
-                          style: TextStyle(
-                            color: AppColors.white,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                  const StartPill(),
                 ],
               ),
             ),

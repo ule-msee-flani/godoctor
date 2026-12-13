@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'stick_scene.dart';
 
 /// Practices you do, tips you keep in mind, guides you read.
 enum CareKind { practice, tip, guide }
@@ -48,9 +47,6 @@ class CareItem {
     required this.why,
     required this.steps,
     this.breathing,
-    this.scenes,
-    this.opening,
-    this.doneScene = StickSceneKind.celebrate,
   });
 
   final String id;
@@ -63,15 +59,6 @@ class CareItem {
 
   /// Set for breathing practices: a breathing circle leads it.
   final BreathPattern? breathing;
-
-  /// An animated scene for each step (same length as [steps]), shown above
-  /// the words.
-  final List<StickSceneKind>? scenes;
-
-  /// How she is as the practice opens (she moves from this into the first
-  /// step's scene); and how she ends up when it's done.
-  final StickSceneKind? opening;
-  final StickSceneKind doneScene;
 }
 
 /// A group of practices, like "Healthy sleep".
@@ -124,15 +111,6 @@ const _sleep = CareTopic(
         'Keep the room cool, dark and quiet.',
         'Go to bed at about the same time every night, weekends too.',
       ],
-      opening: StickSceneKind.tiredNod,
-      scenes: [
-        StickSceneKind.dimLights,
-        StickSceneKind.slowTime,
-        StickSceneKind.writeDown,
-        StickSceneKind.quietRoom,
-        StickSceneKind.asleep,
-      ],
-      doneScene: StickSceneKind.asleep,
     ),
     CareItem(
       id: 'breath-478',
@@ -265,14 +243,6 @@ const _mood = CareTopic(
         'For each, ask: why did it go well?',
         'Try it every evening this week.',
       ],
-      // The rain clears as she finds her three good things.
-      opening: StickSceneKind.sadRain,
-      scenes: [
-        StickSceneKind.thinkBack,
-        StickSceneKind.threeThings,
-        StickSceneKind.askWhy,
-        StickSceneKind.everyEvening,
-      ],
     ),
     CareItem(
       id: 'morning-light',
@@ -306,12 +276,6 @@ const _mood = CareTopic(
         'Send them a message or give them a call.',
         'Ask how they are, and listen.',
       ],
-      opening: StickSceneKind.celebrate,
-      scenes: [
-        StickSceneKind.reachThink,
-        StickSceneKind.reachMessage,
-        StickSceneKind.reachListen,
-      ],
     ),
   ],
 );
@@ -335,13 +299,6 @@ const _emotions = CareTopic(
         'Say it quietly: "I\'m feeling ___ right now."',
         'Remind yourself: feelings rise and fall. This one will too.',
       ],
-      opening: StickSceneKind.moodySwing,
-      scenes: [
-        StickSceneKind.noticeBody,
-        StickSceneKind.nameFeeling,
-        StickSceneKind.sayIt,
-        StickSceneKind.riseAndFall,
-      ],
     ),
     CareItem(
       id: 'cool-down',
@@ -354,14 +311,6 @@ const _emotions = CareTopic(
         'Breathe out slowly, longer than you breathe in, five times.',
         'Ask: what do I actually need right now?',
         'Come back when your body feels calmer.',
-      ],
-      opening: StickSceneKind.angryStomp,
-      scenes: [
-        StickSceneKind.stopNow,
-        StickSceneKind.stepBack,
-        StickSceneKind.breatheOut,
-        StickSceneKind.whatINeed,
-        StickSceneKind.comeBack,
       ],
     ),
     CareItem(
@@ -568,12 +517,6 @@ const _move = CareTopic(
         'After a meal, take a relaxed 10-minute walk.',
         'Swing your arms and breathe deeply.',
         'Build up to 30 minutes most days.',
-      ],
-      opening: StickSceneKind.calmSit,
-      scenes: [
-        StickSceneKind.walkStart,
-        StickSceneKind.walkBreathe,
-        StickSceneKind.walkWeek,
       ],
     ),
     CareItem(
