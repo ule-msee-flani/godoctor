@@ -365,7 +365,8 @@ void main() {
     expect(find.textContaining('Prescription · 1 medicine'), findsOneWidget);
     // Back up to the filters above the story.
     final orders = find.byKey(const ValueKey('story-filter-orders'));
-    await tester.scrollUntilVisible(orders, -150, scrollable: page);
+    await tester.ensureVisible(orders);
+    await _pump(tester);
     await tester.tap(orders);
     await _pump(tester);
     expect(find.textContaining('Medicine order'), findsOneWidget);

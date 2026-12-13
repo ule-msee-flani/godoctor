@@ -281,51 +281,62 @@ class _OverviewState extends ConsumerState<_Overview> {
     return LiveRefresh(
       onRefresh: () => ref.refresh(_healthStoryProvider.future),
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
+        padding: const EdgeInsets.only(bottom: 32),
         children: [
-          const FadeSlideIn(child: YourNumbersCard()),
-          const SizedBox(height: 12),
-          FadeSlideIn(index: 1, child: _HealthProfileCard(patient: patient)),
-          const SizedBox(height: 20),
-          const MedicinesTakingSection(),
-          const WellGuideCard(),
-          const SizedBox(height: 20),
-          const SelfCareSection(),
-          const SizedBox(height: 20),
-          Text('Your health story', style: theme.titleMedium),
-          const SizedBox(height: 2),
-          Text(
-            'Everything, newest first.',
-            style: theme.bodySmall?.copyWith(color: AppColors.inkSoft),
-          ),
-          const SizedBox(height: 12),
-          _StoryFilters(
-            selected: _filter,
-            counts: {
-              for (final f in HealthFilter.values)
-                f: filterHealthStory(events, f).length,
-            },
-            onSelect: (f) => setState(() => _filter = f),
-          ),
-          story.when(
-            skipLoadingOnRefresh: true,
-            skipLoadingOnReload: true,
-            loading: () => const SizedBox(
-              height: 300,
-              child: SkeletonList(itemCount: 4, padding: EdgeInsets.zero),
-            ),
-            error: (e, _) => ErrorView(
-              message: friendlyError(e),
-              onRetry: () => ref.invalidate(_healthStoryProvider),
-            ),
-            data: (all) => AnimatedSwitcher(
-              duration: const Duration(milliseconds: 220),
-              switchInCurve: Curves.easeOut,
-              child: _Timeline(
-                key: ValueKey(_filter),
-                events: filterHealthStory(all, _filter),
-                empty: _filter.empty,
-              ),
+          // Edge to edge, straight under the tabs.
+          const YourNumbersCard(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                FadeSlideIn(
+                  index: 1,
+                  child: _HealthProfileCard(patient: patient),
+                ),
+                const SizedBox(height: 20),
+                const MedicinesTakingSection(),
+                const WellGuideCard(),
+                const SizedBox(height: 20),
+                const SelfCareSection(),
+                const SizedBox(height: 20),
+                Text('Your health story', style: theme.titleMedium),
+                const SizedBox(height: 2),
+                Text(
+                  'Everything, newest first.',
+                  style: theme.bodySmall?.copyWith(color: AppColors.inkSoft),
+                ),
+                const SizedBox(height: 12),
+                _StoryFilters(
+                  selected: _filter,
+                  counts: {
+                    for (final f in HealthFilter.values)
+                      f: filterHealthStory(events, f).length,
+                  },
+                  onSelect: (f) => setState(() => _filter = f),
+                ),
+                story.when(
+                  skipLoadingOnRefresh: true,
+                  skipLoadingOnReload: true,
+                  loading: () => const SizedBox(
+                    height: 300,
+                    child: SkeletonList(itemCount: 4, padding: EdgeInsets.zero),
+                  ),
+                  error: (e, _) => ErrorView(
+                    message: friendlyError(e),
+                    onRetry: () => ref.invalidate(_healthStoryProvider),
+                  ),
+                  data: (all) => AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    switchInCurve: Curves.easeOut,
+                    child: _Timeline(
+                      key: ValueKey(_filter),
+                      events: filterHealthStory(all, _filter),
+                      empty: _filter.empty,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],

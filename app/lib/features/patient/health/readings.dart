@@ -8,6 +8,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/format.dart';
+import '../../../core/widgets/curved_clipper.dart';
 import '../../../core/widgets/icon_plate.dart';
 import '../../../core/widgets/loading_view.dart';
 import '../../../core/widgets/motion.dart';
@@ -122,10 +123,12 @@ Future<void> addReading(
   if (added == true && context.mounted) ref.invalidate(readingsProvider(kind));
 }
 
-/// Health tab: "Your numbers". The latest of each kind on one brand-blue
-/// card, in two rows of three (blood pressure, sugar, weight; heart rate,
-/// temperature, oxygen), each with a sparkline of its recent readings, the
-/// logging streak, and Log to add one right here.
+/// Health tab: "Your numbers", the tab's full-width opening section: deep
+/// blue brightening to aqua at the bottom, with faint rings and a
+/// heartbeat line, and a curved bottom edge the page rises into. The
+/// latest of each kind in two rows of three (blood pressure, sugar,
+/// weight; heart rate, temperature, oxygen), each with a sparkline of its
+/// recent readings, the logging streak, and Log to add one right here.
 class YourNumbersCard extends ConsumerWidget {
   const YourNumbersCard({super.key});
 
@@ -145,16 +148,14 @@ class YourNumbersCard extends ConsumerWidget {
         : all.isEmpty
         ? 'Log a reading after each check.'
         : 'Your doctor sees your latest numbers.';
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(24),
+    return ClipPath(
+      clipper: const InwardCurveClipper(depth: 16),
       child: DecoratedBox(
-        decoration: const BoxDecoration(gradient: AppColors.primaryGradient),
-        child: CrossPattern(
-          color: Colors.white.withValues(alpha: 0.13),
-          spacing: 18,
-          reach: 0.7,
+        decoration: const BoxDecoration(gradient: _numbersGradient),
+        child: CustomPaint(
+          painter: const _NumbersBackdrop(),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 12, 12),
+            padding: const EdgeInsets.fromLTRB(20, 22, 20, 46),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -166,12 +167,13 @@ class YourNumbersCard extends ConsumerWidget {
                         children: [
                           Text(
                             'Your numbers',
-                            style: text.titleMedium?.copyWith(
+                            style: text.headlineSmall?.copyWith(
                               color: Colors.white,
                               fontWeight: FontWeight.w800,
+                              letterSpacing: -0.3,
                             ),
                           ),
-                          const SizedBox(height: 2),
+                          const SizedBox(height: 4),
                           Row(
                             children: [
                               if (streak >= 2) ...[
@@ -201,7 +203,7 @@ class YourNumbersCard extends ConsumerWidget {
                     _LogButton(onTap: () => logReading(context, ref)),
                   ],
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 18),
                 for (var row = 0; row < ReadingKind.values.length; row += 3)
                   Padding(
                     padding: EdgeInsets.only(top: row == 0 ? 0 : 8),
@@ -223,6 +225,76 @@ class YourNumbersCard extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Deep blue at the top, brand blue through the middle, bright aqua at the
+/// bottom.
+const _numbersGradient = LinearGradient(
+  begin: Alignment.topCenter,
+  end: Alignment.bottomCenter,
+  colors: [Color(0xFF0A2C74), AppColors.primary, Color(0xFF1FB5C9)],
+  stops: [0, 0.58, 1],
+);
+
+/// Behind "Your numbers": an aqua glow rising from the bottom corner,
+/// faint rings from the top corner, and a heartbeat line across the top.
+class _NumbersBackdrop extends CustomPainter {
+  const _NumbersBackdrop();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final glowAt = Offset(w * 0.12, h * 1.04);
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            const Color(0xFF6FF2DA).withValues(alpha: 0.55),
+            const Color(0x006FF2DA),
+          ],
+        ).createShader(Rect.fromCircle(center: glowAt, radius: w * 0.8)),
+    );
+
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2
+      ..color = Colors.white.withValues(alpha: 0.09);
+    final ringsAt = Offset(w * 0.96, -h * 0.02);
+    for (var i = 1; i <= 6; i++) {
+      canvas.drawCircle(ringsAt, 30.0 * i, ring);
+    }
+
+    // A heartbeat: flat, a small bump, the spike, then flat again.
+    final y = 34.0;
+    final x = w * 0.6;
+    final beat = Path()
+      ..moveTo(0, y)
+      ..lineTo(x - 34, y)
+      ..lineTo(x - 26, y - 5)
+      ..lineTo(x - 18, y)
+      ..lineTo(x - 10, y)
+      ..lineTo(x - 4, y + 8)
+      ..lineTo(x + 4, y - 22)
+      ..lineTo(x + 12, y + 14)
+      ..lineTo(x + 18, y)
+      ..lineTo(x + 30, y)
+      ..lineTo(x + 38, y - 6)
+      ..lineTo(x + 46, y)
+      ..lineTo(w, y);
+    canvas.drawPath(
+      beat,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6
+        ..strokeJoin = StrokeJoin.round
+        ..strokeCap = StrokeCap.round
+        ..color = Colors.white.withValues(alpha: 0.13),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_NumbersBackdrop old) => false;
 }
 
 class _LogButton extends StatelessWidget {
