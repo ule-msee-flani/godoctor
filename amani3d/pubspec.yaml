@@ -1,0 +1,20 @@
+name: amani3d
+description: "A test of Amani in 3D, built apart from the GoDoctor app."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.10.0
+  flutter: ">=3.47.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_scene: ^0.24.6
+  hooks: ^2.0.0
+  vector_math: ^2.1.4
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/

@@ -1,0 +1,105 @@
+# Builds the Amani 3D test (amani3d/), a small app apart from GoDoctor, for
+# trying her on a phone. It is published as a pre-release under the tag
+# amani3d-preview, which the download page, latest.json and the app's update
+# check all skip (they read only the latest full release and v* tags).
+#
+# It also builds the test for the web and takes pictures of her in headless
+# Chrome, uploaded as the "amani3d-pictures" artifact.
+name: Amani 3D test
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'amani3d/**'
+      - '.github/workflows/amani3d-preview.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: amani3d
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    defaults:
+      run:
+        working-directory: amani3d
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # flutter_scene needs Flutter 3.47 or newer; the GoDoctor app stays on
+      # its own pinned version.
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter --version
+
+      - name: Platform files
+        run: |
+          flutter create --platforms=android,web --org com.godoctor --project-name amani3d .
+          rm -rf test
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#</application>#    <meta-data android:name="io.flutter.embedding.android.EnableFlutterGPU" android:value="true" />\n    </application>#' "$M"
+          sed -i 's#android:label="amani3d"#android:label="Amani 3D"#' "$M"
+          grep -n "EnableFlutterGPU\|android:label" "$M"
+          echo "org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g" >> android/gradle.properties
+
+      - name: flutter_scene set-up
+        run: |
+          flutter pub get
+          dart run flutter_scene:init --no-skills
+          flutter pub get
+          cat pubspec.yaml
+          cat hook/build.dart
+
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings lib
+
+      - name: Web build
+        run: flutter build web --release
+
+      - name: Pictures of her
+        continue-on-error: true
+        run: |
+          mkdir -p "$RUNNER_TEMP/shoot" && cp tool/shoot.mjs "$RUNNER_TEMP/shoot/"
+          (cd "$RUNNER_TEMP/shoot" && npm init -y >/dev/null && npm i puppeteer-core@23 >/dev/null)
+          python3 -m http.server 8080 -d build/web >/dev/null 2>&1 &
+          sleep 2
+          node "$RUNNER_TEMP/shoot/shoot.mjs" http://localhost:8080 "$RUNNER_TEMP/pictures"
+          tail -n 60 "$RUNNER_TEMP/pictures/console.txt" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: amani3d-pictures
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: ignore
+
+      - name: Android build
+        run: |
+          flutter build apk --release --target-platform android-arm64 --build-number=${{ github.run_number }}
+          cp build/app/outputs/flutter-apk/app-release.apk Amani3D-test.apk
+          ls -la Amani3D-test.apk
+
+      - name: Publish the test
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: amani3d-preview
+          name: Amani 3D test (not a GoDoctor update)
+          body: |
+            A test of Amani in 3D, apart from the GoDoctor app. It installs next to GoDoctor and does not change it.
+            Built from ${{ github.sha }} (run ${{ github.run_number }}).
+          files: amani3d/Amani3D-test.apk
+          prerelease: true
+          make_latest: false
