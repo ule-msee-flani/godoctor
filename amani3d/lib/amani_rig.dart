@@ -162,8 +162,8 @@ typedef V3 = Vector3;
     case Feeling.hello:
       final w = _window(s, 0.2, 3.8);
       final wave = 0.32 * _sin(s, 0.55);
-      p.right(_v(0.55, 0.85, 0.12), _v(0.05 + wave, 1, 0.12), w);
-      if (turn == 1) p.left(_v(0.55, 0.85, 0.12), _v(0.05 - wave, 1, 0.12), w);
+      p.right(_v(0.8, 0.3, 0.15), _v(0.05 + wave, 1, 0.12), w);
+      if (turn == 1) p.left(_v(0.8, 0.3, 0.15), _v(0.05 - wave, 1, 0.12), w);
       if (turn == 2) p.bounce = 0.06 * _sin(s, 0.55).abs() * w;
       p.tilt = 0.12 + 0.06 * _sin(t, 5);
       p.lean = -0.04 * w;
@@ -175,7 +175,7 @@ typedef V3 = Vector3;
       } else if (turn == 1) {
         if (s < 3.3) clip = 'Clapping';
       } else {
-        p.arms(_v(0.45, 0.9, 0.1), _v(0.3, 1, 0), acting);
+        p.arms(_v(0.6, 0.8, 0.1), _v(0.45, 0.9, 0), acting);
         p.bounce = 0.14 * _sin(s, 0.8).abs() * acting;
         p.nod = -0.18 * acting;
       }
@@ -199,7 +199,7 @@ typedef V3 = Vector3;
         );
         p.nod -= 0.12 * rise;
       } else if (turn == 1) {
-        p.arms(_v(0.25, -0.8, 0.45), _v(-0.8, 0.1, 0.6), _window(s, 0.2, 7.6, 0.8));
+        p.arms(_v(0.17, -0.97, 0.11), _v(-0.6, -0.67, 0.45), _window(s, 0.2, 7.6, 0.8));
         p.sway = 0.03 * _sin(t, 6);
       } else {
         p.lean = 0.06 * _sin(t, 6);
@@ -243,8 +243,8 @@ typedef V3 = Vector3;
       } else {
         final rub = _window(s, 0.3, 3.4);
         final r = 0.12 * _sin(s, 0.4);
-        p.left(_v(0.15, -0.6, 0.8), _v(-0.35 + r, 0.85, 0.4), rub);
-        p.right(_v(0.15, -0.6, 0.8), _v(-0.35 - r, 0.85, 0.4), rub);
+        p.left(_v(-0.04, -0.89, 0.47), _v(-0.3 + r, 0.95, 0.2), rub);
+        p.right(_v(-0.04, -0.89, 0.47), _v(-0.3 - r, 0.95, 0.2), rub);
         p.nod = 0.3 + 0.1 * rub;
       }
 
@@ -257,7 +257,7 @@ typedef V3 = Vector3;
       p.arms(_v(-0.05, -1, 0.1), _v(-0.1, -1, 0.15), 0.4);
       if (turn == 0) {
         final wipe = _window(s, 0.3, 3.6);
-        p.right(_v(0.1, -0.55, 0.8), _v(-0.4 + 0.12 * _sin(s, 0.6), 0.85, 0.35), wipe);
+        p.right(_v(-0.04, -0.89, 0.47), _v(-0.3 + 0.1 * _sin(s, 0.6), 0.95, 0.2), wipe);
         p.tilt += -0.15 * wipe;
       } else if (turn == 1) {
         p.arms(_v(0.1, -0.75, 0.65), _v(-0.95, 0.1, 0.25), _window(s, 0.3, 7.6, 0.8));
@@ -317,13 +317,13 @@ typedef V3 = Vector3;
         final c = _pulse(s, 0.5) + _pulse(s, 1.2) + _pulse(s, 1.9);
         p.bow += 0.22 * c;
         p.nod += 0.2 * c;
-        p.right(_v(0.1, -0.5, 0.85), _v(-0.35, 0.9, 0.25), _window(s, 0.0, 3.0));
+        p.right(_v(-0.04, -0.89, 0.47), _v(-0.39, 0.88, 0.25), _window(s, 0.0, 3.0));
       } else if (turn == 1) {
         final inhale = _ss(s / 1.0) * (s < 1.25 ? 1 : 0);
         final choo = _pulse(s, 1.3, 0.06, 0.9);
         p.bow += -0.15 * inhale + 0.4 * choo;
         p.nod += -0.3 * inhale + 0.35 * choo;
-        p.arms(_v(0.1, -0.5, 0.85), _v(-0.3, 0.9, 0.3), _window(s, 0.0, 2.4));
+        p.arms(_v(-0.04, -0.89, 0.47), _v(-0.3, 0.9, 0.3), _window(s, 0.0, 2.4));
       } else {
         p.sway = 0.02 * _sin(t, 0.07);
         p.arms(_v(0.1, -0.75, 0.6), _v(-1.0, 0.2, 0.15), 0.95);
