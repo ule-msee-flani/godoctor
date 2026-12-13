@@ -94,9 +94,9 @@ final todaysMoodProvider = FutureProvider.autoDispose<Mood?>((ref) async {
   }
 });
 
-/// "How do you feel today?" — Amani in her street, edge to edge, waving
-/// hello; under her, a row of feelings, each a little shape. Pick one and she
-/// shows it with you, and what comes next fits it: a cheer, a practice to
+/// "How do you feel today?" — a row of feelings, each a little shape. Pick
+/// one and Amani appears, edge to edge, showing it with you, and what comes
+/// next fits it: a cheer, a practice to
 /// try, someone to talk to, or (under the weather) the common problems to
 /// start a consultation.
 class MoodCheckIn extends ConsumerStatefulWidget {
@@ -155,30 +155,64 @@ class _MoodCheckInState extends ConsumerState<MoodCheckIn> {
     if (mounted) ref.invalidate(todaysMoodProvider);
   }
 
+  @override
+  Widget build(BuildContext context) {
+    final saved = ref.watch(todaysMoodProvider).valueOrNull;
+    final mood = _asking ? null : _picked ?? saved;
+    const swap = Duration(milliseconds: 350);
+    // Home stays quiet until you answer: just the question and the
+    // feelings. Pick one and Amani appears, edge to edge, showing it.
+    return AnimatedSize(
+      duration: swap,
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: AnimatedSwitcher(
+        duration: swap,
+        layoutBuilder: (current, previous) => Stack(
+          alignment: Alignment.topCenter,
+          children: [...previous, ?current],
+        ),
+        child: mood == null
+            ? _Ask(key: const ValueKey('ask'), onPick: _pick)
+            : _Felt(
+                key: ValueKey(mood),
+                mood: mood,
+                child: _Answer(
+                  mood: mood,
+                  unwellOptions: _unwellOptions,
+                  onUnwell: widget.onUnwell,
+                  onChange: _change,
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+/// Amani in her street, edge to edge, showing [mood]; [child] on a sheet
+/// that curves up over the bottom of the scene.
+class _Felt extends StatelessWidget {
+  const _Felt({super.key, required this.mood, required this.child});
+
+  final Mood mood;
+  final Widget child;
+
   /// How far the sheet with the words comes up over her street.
   static const _lap = 24.0;
 
   @override
   Widget build(BuildContext context) {
-    final saved = ref.watch(todaysMoodProvider).valueOrNull;
-    final mood = _asking ? null : _picked ?? saved;
-    const swap = Duration(milliseconds: 300);
     return LayoutBuilder(
       builder: (context, box) {
         final tall = (box.maxWidth / 1.8).clamp(190.0, 280.0);
         return Stack(
           children: [
-            // One scene the whole time, so picking a feeling doesn't cut:
-            // she goes from waving hello into showing it.
             Positioned(
               top: 0,
               left: 0,
               right: 0,
               height: tall,
-              child: StickScene(
-                scene: mood?.scene ?? StickSceneKind.hello,
-                radius: 0,
-              ),
+              child: StickScene(scene: mood.scene, radius: 0),
             ),
             Padding(
               padding: EdgeInsets.only(top: tall - _lap),
@@ -189,27 +223,7 @@ class _MoodCheckInState extends ConsumerState<MoodCheckIn> {
                     top: Radius.circular(_lap),
                   ),
                 ),
-                child: AnimatedSize(
-                  duration: swap,
-                  curve: Curves.easeOutCubic,
-                  alignment: Alignment.topCenter,
-                  child: AnimatedSwitcher(
-                    duration: swap,
-                    layoutBuilder: (current, previous) => Stack(
-                      alignment: Alignment.topCenter,
-                      children: [...previous, ?current],
-                    ),
-                    child: mood == null
-                        ? _Ask(key: const ValueKey('ask'), onPick: _pick)
-                        : _Answer(
-                            key: ValueKey(mood),
-                            mood: mood,
-                            unwellOptions: _unwellOptions,
-                            onUnwell: widget.onUnwell,
-                            onChange: _change,
-                          ),
-                  ),
-                ),
+                child: child,
               ),
             ),
           ],
@@ -228,7 +242,7 @@ class _Ask extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsets.only(top: 18, bottom: 4),
+      padding: const EdgeInsets.only(bottom: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -310,7 +324,6 @@ class _MoodCard extends StatelessWidget {
 
 class _Answer extends StatelessWidget {
   const _Answer({
-    super.key,
     required this.mood,
     required this.unwellOptions,
     required this.onUnwell,

@@ -139,8 +139,8 @@ class SmartHomeCard extends ConsumerWidget {
   /// Off when Home shows appointments in their own card.
   final bool showAppointments;
 
-  /// Round the card. Not round "How do you feel today?": that one runs edge
-  /// to edge, like Amani's street in it.
+  /// Round the card. Not round "How do you feel today?": it lines itself
+  /// up, and Amani's street in it runs edge to edge.
   final EdgeInsetsGeometry padding;
 
   /// Start a consultation about [symptom] in [specialty].
