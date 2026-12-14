@@ -34,7 +34,7 @@ extension BottomStyleLabel on BottomStyle {
 }
 
 const skinTones = [
-  Color(0xFF3B2219),
+  Color(0xFF4A2B1E),
   Color(0xFF5A3825),
   Color(0xFF7B4A2E),
   Color(0xFFA0673F),

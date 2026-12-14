@@ -145,7 +145,7 @@ class FacePainter extends CustomPainter {
       canvas.drawPath(path, line);
       return;
     }
-    final height = 40 * (1 - shut) * (1 + 0.25 * wide) * (1 - 0.35 * angry);
+    final height = 44 * (1 - shut) * (1 + 0.2 * wide) * (1 - 0.35 * angry);
     if (height < 6) {
       // Closed: a soft downturned lid.
       final path = Path()
@@ -154,14 +154,27 @@ class FacePainter extends CustomPainter {
       canvas.drawPath(path, line);
       return;
     }
-    final width = 30 * (1 + 0.12 * wide);
-    final look = Offset(7 * gazeX.clamp(-1.0, 1.0), 6 * gazeY.clamp(-1.0, 1.0));
-    final eye = Rect.fromCenter(center: c + look, width: width, height: height);
-    canvas.drawOval(eye, Paint()..color = _eyeColour);
+    // The white of the eye, so her eyes read on every skin tone; the lids
+    // (this oval shrinking) close over a full-size iris.
+    final socket = Rect.fromCenter(center: c, width: 42 * (1 + 0.1 * wide), height: height);
+    final look = Offset(8 * gazeX.clamp(-1.0, 1.0), 6 * gazeY.clamp(-1.0, 1.0));
+    final iris = Rect.fromCenter(center: c + look, width: 27, height: 38);
+    canvas.save();
+    canvas.clipPath(Path()..addOval(socket));
+    canvas.drawOval(socket, Paint()..color = const Color(0xFFFBF6EE));
+    canvas.drawOval(iris, Paint()..color = _eyeColour);
     // Catchlights.
     final white = Paint()..color = const Color(0xFFFFFFFF);
-    canvas.drawCircle(eye.center.translate(5, -height * 0.22), 5.5, white);
-    canvas.drawCircle(eye.center.translate(-5, height * 0.18), 2.5, white);
+    canvas.drawCircle(iris.center.translate(5, -8), 5.5, white);
+    canvas.drawCircle(iris.center.translate(-5, 8), 2.5, white);
+    canvas.restore();
+    canvas.drawOval(
+      socket,
+      Paint()
+        ..color = _eyeColour
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3,
+    );
     if (angry > 0.05) {
       // A heavy upper lid slanting down to her nose.
       final lid = Path()

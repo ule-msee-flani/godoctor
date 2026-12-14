@@ -457,6 +457,14 @@ class AmaniRig {
     return skull.globalTransform.getTranslation() + up * (-0.02);
   }
 
+  /// The way her face points now (down when she bows her head).
+  Vector3 get faceForward {
+    final skull = _n['skull'];
+    if (skull == null) return forward.clone();
+    final m = skull.globalTransform;
+    return (m.transform3(Vector3(0, 0, -1)) - m.getTranslation()).normalized();
+  }
+
   /// Whether she blinks on her own (off for still pictures).
   bool blinking = true;
 
@@ -583,20 +591,20 @@ class AmaniRig {
     _part(waist, _limb(0.35, 0.135), 'top', y: 0.1, scale: Vector3(1.1, 1, 0.8));
     final chest = _joint('chest', waist, 0, 0.16, 0);
     _part(chest, _limb(0.39, 0.145), 'top', y: 0.1, scale: Vector3(1.15, 1, 0.8));
-    final neck = _joint('neck', chest, 0, 0.27, 0);
+    final neck = _joint('neck', chest, 0, 0.25, 0);
     _part(
       neck,
-      CylinderGeometry(bottomRadius: 0.05, topRadius: 0.045, height: 0.1),
+      CylinderGeometry(bottomRadius: 0.052, topRadius: 0.046, height: 0.08),
       'skin',
-      y: 0.03,
+      y: 0.02,
     );
-    final head = _joint('head', neck, 0, 0.07, 0);
+    final head = _joint('head', neck, 0, 0.05, 0);
     final skull = _joint('skull', head, 0, _r * 0.95, 0)
       ..scale = Vector3(1, 1.04, 0.97);
     _part(skull, SphereGeometry(radius: _r, segments: 40, rings: 24), 'skin');
     final cap = Node(name: 'face', mesh: Mesh(_faceCap(_r * 1.01), _faceMaterial));
     skull.add(cap);
-    _part(skull, _ball(), 'skin', y: -0.03, z: -_r * 0.98, scale: Vector3(0.05, 0.045, 0.045));
+    _part(skull, _ball(), 'skin', y: -0.03, z: -_r * 0.99, scale: Vector3(0.04, 0.034, 0.032));
     for (final s in [-1.0, 1.0]) {
       _part(skull, _ball(), 'skin', x: s * _r * 0.97, y: -0.01, z: 0.01, scale: Vector3(0.035, 0.07, 0.055));
     }
@@ -614,27 +622,29 @@ class AmaniRig {
         _part(upper, CylinderGeometry(bottomRadius: 0.062, topRadius: 0.066, height: 0.13), 'top', y: -0.055);
       }
       final fore = _joint('fore$side', upper, 0, -0.27, 0);
+      final sleeve = top == TopStyle.longSleeves ? 'top' : 'skin';
+      _part(fore, _ball(), sleeve, scale: Vector3.all(top == TopStyle.longSleeves ? 0.112 : 0.094));
       _part(fore, _limb(0.25, 0.043), 'skin', y: -0.12);
       if (top == TopStyle.longSleeves) {
         _part(fore, CylinderGeometry(bottomRadius: 0.05, topRadius: 0.057, height: 0.21), 'top', y: -0.095);
       }
       final hand = _joint('hand$side', fore, 0, -0.24, 0);
-      _part(hand, _ball(), 'skin', y: -0.045, scale: Vector3(0.042, 0.09, 0.08));
-      const zs = [-0.027, -0.009, 0.009, 0.027];
+      _part(hand, _ball(), 'skin', y: -0.045, scale: Vector3(0.05, 0.1, 0.095));
+      const zs = [-0.03, -0.01, 0.01, 0.03];
       const lengths = [0.042, 0.046, 0.043, 0.035];
       for (var k = 0; k < 4; k++) {
         final len = lengths[k];
-        final f1 = _joint('f$side$k', hand, 0, -0.085, zs[k]);
-        _part(f1, _limb(len * 0.55, 0.0105), 'skin', y: -len * 0.275);
+        final f1 = _joint('f$side$k', hand, 0, -0.088, zs[k]);
+        _part(f1, _limb(len * 0.55, 0.0135), 'skin', y: -len * 0.275);
         final f2 = _joint('f$side${k}b', f1, 0, -len * 0.55, 0);
-        _part(f2, _limb(len * 0.5, 0.0095), 'skin', y: -len * 0.25);
+        _part(f2, _limb(len * 0.5, 0.0125), 'skin', y: -len * 0.25);
       }
-      final t1 = _joint('t$side', hand, 0, -0.03, -0.035)
+      final t1 = _joint('t$side', hand, 0, -0.03, -0.042)
         ..rotation = Quaternion.axisAngle(Vector3(1, 0, 0), 0.9);
       _thumbRest[t1] = t1.rotation;
-      _part(t1, _limb(0.035, 0.012), 'skin', y: -0.0175);
+      _part(t1, _limb(0.035, 0.015), 'skin', y: -0.0175);
       final t2 = _joint('t${side}b', t1, 0, -0.033, 0);
-      _part(t2, _limb(0.03, 0.011), 'skin', y: -0.015);
+      _part(t2, _limb(0.03, 0.014), 'skin', y: -0.015);
 
       final thigh = _joint('thigh$side', hips, s * 0.085, -0.02, 0);
       _part(thigh, _limb(0.35, 0.068), legsCovered ? 'bottom' : 'skin', y: -0.16);
@@ -642,6 +652,7 @@ class AmaniRig {
         _part(thigh, CylinderGeometry(bottomRadius: 0.078, topRadius: 0.085, height: 0.17), 'bottom', y: -0.07);
       }
       final shin = _joint('shin$side', thigh, 0, -0.32, 0);
+      _part(shin, _ball(), legsCovered ? 'bottom' : 'skin', scale: Vector3.all(0.122));
       _part(shin, _limb(0.32, 0.056), legsCovered ? 'bottom' : 'skin', y: -0.15);
       final foot = _joint('foot$side', shin, 0, -0.3, 0);
       _part(foot, _ball(), 'shoes', y: -0.035, z: -0.045, scale: Vector3(0.1, 0.075, 0.2));

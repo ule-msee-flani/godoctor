@@ -146,9 +146,12 @@ class _AmaniPageState extends State<AmaniPage> {
     final r = rig!;
     const fov = 34 * math.pi / 180;
     final z = zoom * zoom * (3 - 2 * zoom);
-    final span = r.height * (0.62 + (0.15 - 0.62) * z);
+    final span = r.height * (0.62 + (0.2 - 0.62) * z);
     final dist = span / math.tan(fov / 2);
-    final around = r.forward * math.cos(yaw) + r.left * math.sin(yaw);
+    final around = r.forward * math.cos(yaw) + r.left * math.sin(yaw)
+      // Close up, the camera dips to meet her face when she looks down.
+      ..add(r.up * (math.min(0.0, r.faceForward.dot(r.up)) * 0.9 * z))
+      ..normalize();
     final body = r.centre + r.up * (r.height * 0.04);
     final target = body + (r.faceCentre - body) * z;
     return PerspectiveCamera(
