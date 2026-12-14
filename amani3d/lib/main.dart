@@ -91,6 +91,7 @@ class _AmaniPageState extends State<AmaniPage> {
         intensity: 2.2,
         castsShadow: true,
       );
+      r.blinking = !still;
       if (mounted) setState(() => rig = r);
     } catch (e, stack) {
       debugPrint('Amani failed to load: $e\n$stack');

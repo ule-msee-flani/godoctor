@@ -463,7 +463,18 @@ class AmaniRig {
   late final Vector3 feet;
   late final double height;
   Vector3 get centre => feet + up * (height * 0.5);
-  Vector3 get face => feet + up * (height * 0.9);
+  /// Where her face is now (it moves as she nods and bends).
+  Vector3 get face {
+    final h = bone(_b.head);
+    if (h == null) return feet + up * (height * 0.9);
+    return h.globalTransform.getTranslation() + up * (height * 0.045) + forward * (height * 0.03);
+  }
+
+  /// Whether she blinks on her own (off for still pictures).
+  bool blinking = true;
+
+  /// Face shapes in this model are gentle; this strengthens them.
+  static const _strength = 1.45;
 
   late final double _thigh, _calf;
   final Pose _now = Pose();
@@ -505,7 +516,11 @@ class AmaniRig {
       if (_faceNode == null && n.morphTargetCount > 0) _faceNode = n;
       for (final prim in n.mesh?.primitives ?? const <MeshPrimitive>[]) {
         final m = prim.material;
-        if (m is PhysicallyBasedMaterial) m.metallicFactor = 0;
+        if (m is PhysicallyBasedMaterial) {
+          m.metallicFactor = 0;
+          // Hair cards: matte, so they read as hair rather than plastic.
+          if (m.name.contains('opacity')) m.roughnessFactor = 1;
+        }
       }
     });
     final names = _faceNode?.morphTargetNames ?? const <String>[];
@@ -623,14 +638,14 @@ class AmaniRig {
     final w = List<double>.filled(node.morphTargetCount, 0);
     void put(String name, double v) {
       final i = _shape[name];
-      if (i != null) w[i] = (w[i] + v).clamp(0.0, 1.0);
+      if (i != null) w[i] = (w[i] + v).clamp(0.0, 1.6);
     }
 
-    p.face.forEach(put);
+    p.face.forEach((k, v) => put(k, v * _strength));
     // A blink every few seconds, never quite regular.
     final cycle = 3.6 + 1.4 * math.sin(_t * 0.37);
     final phase = (_t % cycle) / 0.16;
-    final blink = phase < 1 ? math.sin(math.pi * phase) : 0.0;
+    final blink = blinking && phase < 1 ? math.sin(math.pi * phase) : 0.0;
     put('EyeBlinkLeft', blink);
     put('EyeBlinkRight', blink);
     // Gaze: + to her left, + down.
