@@ -1,13 +1,17 @@
-// Amani in 3D: the model, how she acts each feeling, and her face.
+// Amani in 3D: a toy-like character built from rounded parts in code, her
+// face drawn live (amani_face.dart), and how she acts each feeling.
 //
-// The model is a Rocketbox avatar (MIT licence) with a full hand skeleton and
-// the 52 ARKit face shapes. Each frame turns her bones toward poses written in
-// body terms (out from her side, up, forward), so the acting does not depend
-// on how the model's bones happen to be oriented, and sets her face shapes.
+// Each frame puts her joints back to rest, then turns them toward poses
+// written in body terms (out from her side, up, forward). She faces -Z with
+// +Y up; her left is +X.
 import 'dart:math' as math;
 
+import 'package:flutter/painting.dart' show Color;
 import 'package:flutter_scene/scene.dart';
 import 'package:vector_math/vector_math.dart';
+
+import 'amani_face.dart';
+import 'amani_look.dart';
 
 enum Feeling { hello, happy, calm, okay, tired, sad, anxious, angry, unwell }
 
@@ -26,8 +30,8 @@ extension FeelingLabel on Feeling {
 }
 
 /// Arms at rest: down by her sides, elbows soft.
-final Vector3 _restUpper = Vector3(0.1, -1, 0.02);
-final Vector3 _restFore = Vector3(0.04, -1, 0.14);
+final Vector3 _restUpper = Vector3(0.12, -1, 0.02);
+final Vector3 _restFore = Vector3(0.05, -1, 0.12);
 
 /// A pose in body terms. Arm directions are (out from her side, up, forward);
 /// an arm's weight blends from resting down to that direction.
@@ -43,10 +47,7 @@ class Pose {
   /// Finger curl: 0 straight, about 0.3 relaxed, 1 a fist.
   double curlL = 0.3, curlR = 0.3;
 
-  /// Where her eyes look: + to her left / down.
-  double gazeSide = 0, gazeDown = 0;
-
-  /// Face shape weights by ARKit name (e.g. MouthSmileLeft).
+  /// Her face settings (see [FaceState]).
   final Map<String, double> face = {};
 
   void arms(Vector3 upper, Vector3 fore, double w) {
@@ -71,13 +72,8 @@ class Pose {
     curlR = c;
   }
 
-  /// Sets both sides of a face shape (e.g. 'MouthSmile' sets Left and Right).
-  void both(String name, double w) {
-    face['${name}Left'] = w;
-    face['${name}Right'] = w;
-  }
-
-  void one(String name, double w) => face[name] = w;
+  /// Sets a face setting.
+  void f(String key, double v) => face[key] = v;
 
   /// Moves this pose a fraction [k] of the way to [o].
   void approach(Pose o, double k) {
@@ -94,8 +90,6 @@ class Pose {
     shrug = m(shrug, o.shrug);
     curlL = m(curlL, o.curlL);
     curlR = m(curlR, o.curlR);
-    gazeSide = m(gazeSide, o.gazeSide);
-    gazeDown = m(gazeDown, o.gazeDown);
     _towards(upperL, o.upperL, armL, k);
     _towards(foreL, o.foreL, armL, k);
     _towards(upperR, o.upperR, armR, k);
@@ -153,8 +147,7 @@ Pose act(Feeling feeling, double t) {
   final s = t % 8;
   final acting = _window(s, 0.2, 3.6);
   // Everyone breathes.
-  final breath = _sin(t, 4.2);
-  p.shrug = 0.02 * breath;
+  p.shrug = 0.025 * _sin(t, 4.2);
   p.sway = 0.012 * _sin(t, 7.3);
 
   switch (feeling) {
@@ -162,28 +155,27 @@ Pose act(Feeling feeling, double t) {
       final w = _window(s, 0.2, 3.8);
       final wave = 0.32 * _sin(s, 0.55);
       p.right(_v(0.8, 0.3, 0.15), _v(0.05 + wave, 1, 0.12), w);
-      p.curlR = 0.3 - 0.25 * w;
+      p.curlR = 0.3 - 0.27 * w;
       if (turn == 1) {
         p.left(_v(0.8, 0.3, 0.15), _v(0.05 - wave, 1, 0.12), w);
-        p.curlL = 0.3 - 0.25 * w;
+        p.curlL = 0.3 - 0.27 * w;
       }
       if (turn == 2) p.bounce = 0.05 * _sin(s, 0.55).abs() * w;
       p.tilt = 0.1 + 0.05 * _sin(t, 5);
       p.lean = -0.03 * w;
       p.nod = -0.05;
-      p.both('MouthSmile', 0.75);
-      p.both('CheekSquint', 0.35);
-      p.both('BrowOuterUp', 0.3 * w);
-      p.one('BrowInnerUp', 0.2 * w);
-      p.one('JawOpen', 0.12 * w + 0.1 * _pulse(s, 0.9, 0.1, 0.3));
+      p.f('smile', 0.8);
+      p.f('open', 0.2 * w + 0.15 * _pulse(s, 0.9, 0.1, 0.3));
+      p.f('browUp', 0.45 * w);
+      p.f('blush', 0.2);
 
     case Feeling.happy:
       if (turn == 0) {
         // Three little hops, crouching before each.
         final hop = (s / 1.05).floor() < 3 ? (s % 1.05) / 1.05 : -1.0;
         if (hop >= 0) {
-          p.squat = 0.35 * _pulse(hop, 0.2, 0.2, 0.15) + 0.25 * _pulse(hop, 0.85, 0.12, 0.2);
-          p.bounce = 0.25 * math.sin(math.pi * ((hop - 0.33) / 0.5).clamp(0.0, 1.0));
+          p.squat = 0.4 * _pulse(hop, 0.2, 0.2, 0.15) + 0.3 * _pulse(hop, 0.85, 0.12, 0.2);
+          p.bounce = 0.3 * math.sin(math.pi * ((hop - 0.33) / 0.5).clamp(0.0, 1.0));
           p.arms(_v(0.55, 0.6, 0.15), _v(0.4, 0.9, 0.05), _window(hop, 0.25, 0.85, 0.12));
         }
       } else if (turn == 1) {
@@ -203,19 +195,18 @@ Pose act(Feeling feeling, double t) {
       p.sway += 0.04 * _sin(t, 2.4) * hold;
       p.tilt += 0.1 * _sin(t, 2.4) * hold;
       p.nod += -0.06;
-      p.both('MouthSmile', 1);
-      p.both('CheekSquint', 0.6);
-      p.both('EyeSquint', 0.3);
-      p.one('JawOpen', 0.25 + 0.15 * acting);
-      p.one('BrowInnerUp', 0.25);
-      p.both('BrowOuterUp', 0.35);
+      p.f('smile', 1);
+      p.f('joy', acting);
+      p.f('open', 0.35 + 0.35 * acting);
+      p.f('browUp', 0.35);
+      p.f('blush', 0.5);
 
     case Feeling.calm:
       final big = 0.5 + 0.5 * _sin(t, 5, -0.25);
       p.bow = -0.04 * big;
       p.nod = -0.08 * big;
-      p.both('MouthSmile', 0.35);
-      p.both('EyeBlink', 0.3);
+      p.f('smile', 0.4);
+      p.f('shut', 0.55);
       if (turn == 0) {
         // One big breath: arms rise out to the sides, then settle.
         final rise = _ss(s / 3) * (1 - _ss((s - 3.2) / 3));
@@ -226,40 +217,40 @@ Pose act(Feeling feeling, double t) {
         );
         p.fists(0.3 - 0.2 * rise);
         p.nod -= 0.12 * rise;
-        p.both('EyeBlink', 0.3 + 0.6 * rise);
-        p.one('MouthFunnel', 0.25 * _pulse(s, 4.2, 0.6, 1.2));
+        p.f('shut', 0.55 + 0.45 * rise);
+        p.f('open', 0.12 * _pulse(s, 4.2, 0.6, 1.2));
       } else if (turn == 1) {
         p.arms(_v(0.17, -0.97, 0.11), _v(-0.6, -0.67, 0.45), _window(s, 0.2, 7.6, 0.8));
         p.fists(0.15);
         p.sway += 0.03 * _sin(t, 6);
-        p.both('EyeBlink', 0.85);
+        p.f('shut', 1);
       } else {
         p.lean = 0.06 * _sin(t, 6);
         p.tilt = 0.12 * _sin(t, 6, 0.1);
       }
 
     case Feeling.okay:
-      p.both('MouthSmile', 0.25);
+      p.f('smile', 0.3);
       if (turn == 0) {
         final sh = _pulse(s, 0.7, 0.2, 0.6) + _pulse(s, 2.1, 0.2, 0.6);
         p.shrug = 0.28 * sh;
         p.arms(_v(0.22, -0.95, 0.15), _v(0.55, -0.15, 0.8), _window(s, 0.3, 3.2));
         p.fists(0.1);
         p.tilt = 0.14 * sh;
-        p.one('MouthShrugLower', 0.6 * sh);
-        p.one('MouthShrugUpper', 0.3 * sh);
-        p.both('BrowOuterUp', 0.5 * sh);
+        p.f('smile', 0.3 - 0.2 * sh);
+        p.f('press', 0.4 * sh);
+        p.f('browUp', 0.7 * sh);
       } else if (turn == 1) {
         final look = 0.45 * math.sin(math.pi * _ss(s / 3.6)) * (s < 3.6 ? 1 : 0) -
             0.35 * math.sin(math.pi * _ss((s - 3.6) / 2.4)) * (s > 3.6 && s < 6 ? 1 : 0);
         p.turn = look;
-        p.gazeSide = look * 1.4;
+        p.f('gazeX', look * 1.6);
         p.sway += 0.05 * _sin(t, 4);
       } else {
         p.right(_v(0.15, -0.7, 0.65), _v(0.0, 0.6, 0.8), acting);
         p.curlR = 0.3 + 0.6 * acting;
         p.nod = 0.12 * (_pulse(s, 0.9, 0.15, 0.3) + _pulse(s, 1.6, 0.15, 0.3));
-        p.both('MouthSmile', 0.25 + 0.35 * acting);
+        p.f('smile', 0.3 + 0.4 * acting);
       }
       p.tilt += 0.05;
 
@@ -269,10 +260,11 @@ Pose act(Feeling feeling, double t) {
       p.shrug = -0.12;
       p.sway += 0.03 * _sin(t, 5);
       p.arms(_v(0.05, -1, 0.25), _v(0.0, -1, 0.3), 0.5);
-      p.both('EyeBlink', 0.5);
-      p.one('BrowInnerUp', 0.35);
-      p.one('JawOpen', 0.05);
-      p.gazeDown = 0.3;
+      p.f('shut', 0.5);
+      p.f('bags', 0.9);
+      p.f('smile', -0.2);
+      p.f('worry', 0.2);
+      p.f('gazeY', 0.4);
       if (turn == 0) {
         // A long stretch and yawn.
         final up = _window(s, 0.4, 4.2, 1.0);
@@ -280,19 +272,18 @@ Pose act(Feeling feeling, double t) {
         p.fists(0.3 + 0.4 * up);
         p.nod = 0.3 - 0.65 * up;
         p.bow = 0.16 - 0.26 * up;
-        p.one('JawOpen', 0.05 + 0.8 * up);
-        p.one('MouthFunnel', 0.3 * up);
-        p.both('EyeBlink', 0.5 + 0.5 * up);
-        p.both('BrowOuterUp', 0.4 * up);
+        p.f('open', 0.95 * up);
+        p.f('shut', 0.5 + 0.5 * up);
+        p.f('smile', -0.2 + 0.1 * up);
       } else if (turn == 1) {
         // Dozing off, then a jolt awake.
         final drop = _ss((s - 0.4) / 2.4) * (s < 3 ? 1 : 0);
         final jolt = _pulse(s, 3.0, 0.08, 1.2);
         p.nod = 0.3 + 0.45 * drop - 0.25 * jolt;
         p.bow = 0.16 + 0.08 * drop;
-        p.both('EyeBlink', 0.5 + 0.5 * drop - 0.5 * jolt);
-        p.both('EyeWide', 0.6 * jolt);
-        p.one('BrowInnerUp', 0.35 + 0.4 * jolt);
+        p.f('shut', (0.5 + 0.5 * drop - 0.6 * jolt).clamp(0.0, 1.0));
+        p.f('wide', 0.8 * jolt);
+        p.f('browUp', 0.8 * jolt);
       } else {
         final rub = _window(s, 0.3, 3.4);
         final r = 0.12 * _sin(s, 0.4);
@@ -300,39 +291,39 @@ Pose act(Feeling feeling, double t) {
         p.right(_faceUpper, _v(-0.3 - r, 0.95, 0.2), rub);
         p.fists(0.3 + 0.3 * rub);
         p.nod = 0.3 + 0.1 * rub;
-        p.both('EyeBlink', 0.5 + 0.5 * rub);
+        p.f('shut', 0.5 + 0.5 * rub);
       }
 
     case Feeling.sad:
       p.bow = 0.2;
-      p.nod = 0.45;
+      p.nod = 0.4;
       p.shrug = -0.16;
       p.lean = 0.05 * _sin(t, 4);
       p.tilt = 0.06 * _sin(t, 4);
       p.arms(_v(-0.05, -1, 0.1), _v(-0.1, -1, 0.15), 0.4);
-      p.both('MouthFrown', 0.75);
-      p.one('BrowInnerUp', 0.9);
-      p.one('MouthShrugLower', 0.35);
-      p.both('MouthPress', 0.2);
-      p.both('EyeSquint', 0.2);
-      p.gazeDown = 0.5;
+      p.f('smile', -0.85);
+      p.f('worry', 0.95);
+      p.f('gazeY', 0.6);
+      p.f('shut', 0.2);
       if (turn == 0) {
         final wipe = _window(s, 0.3, 3.6);
         p.right(_faceUpper, _v(-0.3 + 0.1 * _sin(s, 0.6), 0.95, 0.2), wipe);
         p.curlR = 0.3 + 0.3 * wipe;
         p.tilt += -0.15 * wipe;
-        p.both('EyeBlink', 0.4 * wipe);
+        p.f('shut', 0.2 + 0.6 * wipe);
+        p.f('tear', 1 - wipe);
       } else if (turn == 1) {
         p.arms(_v(0.1, -0.75, 0.65), _v(-0.95, 0.1, 0.25), _window(s, 0.3, 7.6, 0.8));
         p.fists(0.5);
         p.lean = 0.08 * _sin(t, 3);
+        p.f('tear', 0.8);
       } else {
         final sigh = _pulse(s, 0.9, 0.6, 1.6);
         p.shrug = -0.16 + 0.3 * sigh;
         p.bow = 0.2 - 0.12 * sigh + 0.1 * _ss((s - 1.6) / 1.5);
-        p.nod = 0.45 - 0.25 * sigh;
-        p.one('JawOpen', 0.15 * sigh);
-        p.one('MouthFunnel', 0.3 * sigh);
+        p.nod = 0.4 - 0.25 * sigh;
+        p.f('open', 0.3 * sigh);
+        p.f('shut', 0.2 + 0.5 * sigh);
       }
 
     case Feeling.anxious:
@@ -341,30 +332,29 @@ Pose act(Feeling feeling, double t) {
       p.bow = 0.05;
       p.arms(_v(0.05, -0.85, 0.5), _v(-0.85, 0.15, 0.5), 0.8);
       p.fists(0.55);
-      p.one('BrowInnerUp', 0.8);
-      p.both('EyeWide', 0.45);
-      p.both('MouthStretch', 0.3);
-      p.both('MouthPress', 0.35);
-      p.one('MouthRollLower', 0.2);
+      p.f('worry', 0.9);
+      p.f('wide', 0.55);
+      p.f('press', 0.35);
+      p.f('smile', -0.3);
       if (turn == 0) {
         // Quick glances one way and the other.
         final g = s < 3.6 ? (((s / 0.6).floor()).isEven ? 1.0 : -1.0) : 0.0;
         p.turn = 0.3 * g;
-        p.gazeSide = 0.9 * g;
+        p.f('gazeX', g);
       } else if (turn == 1) {
-        final f = 0.14 * _sin(s, 0.35);
-        p.left(_v(0.05, -0.85, 0.5), _v(-0.85 + f, 0.15, 0.5), 0.8);
-        p.right(_v(0.05, -0.85, 0.5), _v(-0.85 - f, 0.15, 0.5), 0.8);
+        final fid = 0.14 * _sin(s, 0.35);
+        p.left(_v(0.05, -0.85, 0.5), _v(-0.85 + fid, 0.15, 0.5), 0.8);
+        p.right(_v(0.05, -0.85, 0.5), _v(-0.85 - fid, 0.15, 0.5), 0.8);
         p.sway += 0.05 * _sin(t, 1.6);
-        p.gazeDown = 0.4;
+        p.f('gazeY', 0.6);
       } else {
         final breathe = _window(s, 0.3, 5.5, 0.8);
         p.right(_v(0.15, -0.6, 0.75), _v(-0.85, 0.45, 0.3), breathe);
         p.curlR = 0.2;
         p.bow = 0.05 - 0.08 * (0.5 + 0.5 * _sin(s, 2.6, -0.25)) * breathe;
         p.nod = -0.08 * breathe;
-        p.both('EyeBlink', 0.6 * breathe);
-        p.one('MouthFunnel', 0.3 * breathe * (0.5 + 0.5 * _sin(s, 2.6, 0.25)));
+        p.f('shut', 0.7 * breathe);
+        p.f('open', 0.2 * breathe * (0.5 + 0.5 * _sin(s, 2.6, 0.25)));
       }
 
     case Feeling.angry:
@@ -372,19 +362,16 @@ Pose act(Feeling feeling, double t) {
       p.shrug = 0.12;
       p.nod = 0.1;
       p.fists(1);
-      p.both('BrowDown', 1);
-      p.both('NoseSneer', 0.45);
-      p.both('MouthPress', 0.6);
-      p.both('EyeSquint', 0.45);
-      p.both('MouthFrown', 0.35);
-      p.one('JawForward', 0.2);
+      p.f('angry', 1);
+      p.f('press', 0.7);
+      p.f('smile', -0.45);
       if (turn == 0) {
         // Fists up and shaking.
         final shake = 0.15 * _sin(s, 0.18);
         p.arms(_v(0.25, -0.85, 0.35), _v(0.1 + shake, 0.35, 0.95), acting);
         p.squat = 0.1 * acting;
-        p.both('MouthUpperUp', 0.5 * acting);
-        p.one('JawOpen', 0.2 * acting);
+        p.f('open', 0.3 * acting);
+        p.f('smile', -0.45 - 0.3 * acting);
       } else if (turn == 1) {
         p.arms(_v(0.1, -0.65, 0.75), _v(-1, 0.2, 0.2), _window(s, 0.2, 7.6, 0.6));
         p.fists(0.6);
@@ -392,7 +379,7 @@ Pose act(Feeling feeling, double t) {
       } else {
         p.arms(_v(0.75, -0.55, -0.25), _v(-0.75, -0.55, 0.15), _window(s, 0.2, 7.6, 0.6));
         p.turn = 0.35 * _window(s, 0.4, 4, 0.6);
-        p.gazeSide = -0.6 * _window(s, 0.4, 4, 0.6);
+        p.f('gazeX', -0.8 * _window(s, 0.4, 4, 0.6));
         p.tilt = -0.08;
       }
 
@@ -403,17 +390,19 @@ Pose act(Feeling feeling, double t) {
       p.shrug = 0.15;
       p.arms(_v(0.15, -0.75, 0.6), _v(-0.95, 0.15, 0.2), 0.8);
       p.fists(0.5);
-      p.one('BrowInnerUp', 0.6);
-      p.both('EyeBlink', 0.35);
-      p.both('MouthFrown', 0.35);
+      p.f('worry', 0.5);
+      p.f('shut', 0.35);
+      p.f('smile', -0.35);
+      p.f('blush', 0.45);
+      p.f('bags', 0.5);
       if (turn == 0) {
         final c = _pulse(s, 0.5) + _pulse(s, 1.2) + _pulse(s, 1.9);
         p.bow += 0.22 * c;
         p.nod += 0.2 * c;
         p.right(_faceUpper, _v(-0.39, 0.88, 0.25), _window(s, 0.0, 3.0));
         p.curlR = 0.7;
-        p.one('JawOpen', 0.45 * c);
-        p.both('EyeBlink', 0.35 + 0.6 * c);
+        p.f('open', 0.5 * c);
+        p.f('shut', (0.35 + 0.6 * c).clamp(0.0, 1.0));
       } else if (turn == 1) {
         final inhale = _ss(s / 1.0) * (s < 1.25 ? 1 : 0);
         final choo = _pulse(s, 1.3, 0.06, 0.9);
@@ -421,207 +410,363 @@ Pose act(Feeling feeling, double t) {
         p.nod += -0.3 * inhale + 0.35 * choo;
         p.arms(_faceUpper, _v(-0.3, 0.9, 0.3), _window(s, 0.0, 2.4));
         p.fists(0.4);
-        p.one('JawOpen', 0.35 * inhale + 0.4 * choo);
-        p.both('EyeSquint', 0.6 * inhale);
-        p.both('EyeBlink', 0.35 + 0.65 * choo);
-        p.both('NoseSneer', 0.7 * inhale + 0.5 * choo);
+        p.f('open', 0.4 * inhale + 0.5 * choo);
+        p.f('browUp', 0.7 * inhale);
+        p.f('shut', (0.35 + 0.3 * inhale + 0.65 * choo).clamp(0.0, 1.0));
       } else {
         p.sway = 0.018 * _sin(t, 0.07);
         p.arms(_v(0.1, -0.75, 0.6), _v(-1.0, 0.2, 0.15), 0.95);
         p.shrug = 0.25;
-        p.both('MouthStretch', 0.35);
-        p.one('JawOpen', 0.04 + 0.03 * _sin(t, 0.09));
+        p.f('press', 0.4);
+        p.f('smile', -0.5);
       }
   }
   return p;
 }
 
-/// The model's bone names.
-const _b = (
-  pelvis: 'Bip01 Pelvis',
-  spine: ['Bip01 Spine', 'Bip01 Spine1', 'Bip01 Spine2'],
-  neck: 'Bip01 Neck',
-  head: 'Bip01 Head',
-);
+/// The head's radius; the rest of her is sized around it.
+const _r = 0.19;
 
-/// Amani in a scene: her bones, face and the acting layer.
+/// Amani in a scene: her parts, look, face and the acting layer.
 class AmaniRig {
-  AmaniRig._(this.holder, this.model);
+  AmaniRig._(this.holder, this.look);
 
   final Node holder;
-  final Node model;
-  final Map<String, Node> _bones = {};
+  Look look;
+  final FaceState face = FaceState();
+  final Map<String, PhysicallyBasedMaterial> _mat = {};
+  late final PhysicallyBasedMaterial _faceMaterial;
+  final Map<String, Node> _n = {};
   final Map<Node, Matrix4> _rest = {};
-  final Map<String, int> _shape = {};
-  Node? _faceNode;
-  final List<String> missing = [];
+  final Map<Node, Quaternion> _thumbRest = {};
 
   /// Her body axes in the world: up, her left, and the way she faces.
-  late final Vector3 up, left, forward;
+  final Vector3 up = Vector3(0, 1, 0);
+  final Vector3 left = Vector3(1, 0, 0);
+  final Vector3 forward = Vector3(0, 0, -1);
 
   /// Her feet, her height, and the middle of her body (for the camera).
-  late final Vector3 feet;
-  late final double height;
+  final Vector3 feet = Vector3.zero();
+  final double height = 1.68;
   Vector3 get centre => feet + up * (height * 0.5);
+
   /// Where her face is now (it moves as she nods and bends).
-  Vector3 get face {
-    final h = bone(_b.head);
-    if (h == null) return feet + up * (height * 0.9);
-    return h.globalTransform.getTranslation() + up * (height * 0.045) + forward * (height * 0.03);
+  Vector3 get faceCentre {
+    final skull = _n['skull'];
+    if (skull == null) return feet + up * (height * 0.88);
+    return skull.globalTransform.getTranslation() + up * (-0.02);
   }
 
   /// Whether she blinks on her own (off for still pictures).
   bool blinking = true;
 
-  /// Face shapes in this model are gentle; this strengthens them.
-  static const _strength = 1.45;
-
-  late final double _thigh, _calf;
   final Pose _now = Pose();
   double _t = 0;
 
-  static Future<AmaniRig> load(Scene scene) async {
-    Node model;
-    try {
-      model = await loadScene('assets/amani.glb');
-    } catch (_) {
-      model = await Node.fromGlbAsset('assets/amani.glb');
-    }
-    final holder = Node(name: 'amani')..add(model);
+  /// Builds her in [scene]. Call after `Scene.initializeStaticResources()`.
+  static AmaniRig create(Scene scene, Look look) {
+    final holder = Node(name: 'amani');
     scene.add(holder);
-    final rig = AmaniRig._(holder, model);
-    rig._setUp();
+    final rig = AmaniRig._(holder, look);
+    PhysicallyBasedMaterial m(double rough) => PhysicallyBasedMaterial()
+      ..metallicFactor = 0
+      ..roughnessFactor = rough;
+    rig._mat['skin'] = m(0.55);
+    rig._mat['hair'] = m(0.9);
+    rig._mat['top'] = m(0.8)..doubleSided = true;
+    rig._mat['bottom'] = m(0.8)..doubleSided = true;
+    rig._mat['shoes'] = m(0.45);
+    rig._faceMaterial = PhysicallyBasedMaterial()
+      ..metallicFactor = 0
+      ..roughnessFactor = 0.5
+      ..alphaMode = AlphaMode.blend
+      ..doubleSided = true
+      ..baseColorFactor = Vector4(1, 1, 1, 0);
+    rig._build();
+    rig._paint();
     return rig;
   }
 
-  static String _key(String name) =>
-      name.toLowerCase().replaceAll(RegExp('[^a-z0-9]'), '');
-
-  void _walk(Node n, void Function(Node) f) {
-    f(n);
-    for (final c in n.children) {
-      _walk(c, f);
-    }
+  /// Gives her face the latest drawing of it.
+  void setFaceTexture(TextureSource texture) {
+    _faceMaterial.baseColorTexture = texture;
+    _faceMaterial.baseColorFactor = Vector4(1, 1, 1, 1);
   }
 
-  Node? bone(String name) => _bones[_key(name)];
+  /// Changes her look; parts are rebuilt only when their shape changes.
+  void setLook(Look next) {
+    look = next;
+    if (next.shape != _shape) _build();
+    _paint();
+  }
 
-  String _side(String s, String part) => 'Bip01 $s $part';
+  /// The shape (hair and clothes) her parts were last built for.
+  String _shape = '';
 
-  void _setUp() {
-    Node? skinned;
-    _walk(model, (n) {
-      _bones.putIfAbsent(_key(n.name), () => n);
-      if (skinned == null && n.skin != null) skinned = n;
-      if (_faceNode == null && n.morphTargetCount > 0) _faceNode = n;
-      for (final prim in n.mesh?.primitives ?? const <MeshPrimitive>[]) {
-        final m = prim.material;
-        if (m is PhysicallyBasedMaterial) {
-          m.metallicFactor = 0;
-          // Hair cards: matte, so they read as hair rather than plastic.
-          if (m.name.contains('opacity')) m.roughnessFactor = 1;
-        }
-      }
-    });
-    final names = _faceNode?.morphTargetNames ?? const <String>[];
-    for (var i = 0; i < names.length; i++) {
-      _shape[names[i]] = i;
+  static Vector4 _linear(Color c) {
+    double l(double v) =>
+        v <= 0.04045 ? v / 12.92 : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
+    return Vector4(l(c.r), l(c.g), l(c.b), 1);
+  }
+
+  void _paint() {
+    _mat['skin']!.baseColorFactor = _linear(skinTones[look.skin]);
+    _mat['hair']!.baseColorFactor = _linear(hairColours[look.hairColour]);
+    _mat['top']!.baseColorFactor = _linear(clothColours[look.topColour]);
+    _mat['bottom']!.baseColorFactor = _linear(clothColours[look.bottomColour]);
+    _mat['shoes']!.baseColorFactor = _linear(shoeColours[look.shoes]);
+  }
+
+  // ----- building her -----
+
+  Node _joint(String name, Node parent, double x, double y, double z) {
+    final n = Node(name: name)..position = Vector3(x, y, z);
+    parent.add(n);
+    _n[name] = n;
+    return n;
+  }
+
+  void _part(
+    Node parent,
+    MeshGeometry g,
+    String material, {
+    double x = 0,
+    double y = 0,
+    double z = 0,
+    Vector3? scale,
+  }) {
+    final n = Node(mesh: Mesh(g, _mat[material] ?? _faceMaterial))
+      ..position = Vector3(x, y, z);
+    if (scale != null) n.scale = scale;
+    parent.add(n);
+  }
+
+  /// A rounded limb [length] long hanging down from its joint.
+  MeshGeometry _limb(double length, double radius) => CapsuleGeometry(
+    radius: radius,
+    height: math.max(0.001, length - 2 * radius),
+    radialSegments: 20,
+    capRings: 6,
+  );
+
+  MeshGeometry _ball([int segments = 24]) =>
+      SphereGeometry(radius: 0.5, segments: segments, rings: segments ~/ 2);
+
+  void _build() {
+    holder.removeAll();
+    _shape = look.shape;
+    _n.clear();
+    _rest.clear();
+    _thumbRest.clear();
+    final top = look.top, bottom = look.bottom;
+    final dress = top == TopStyle.dress;
+    final legsCovered = !dress && bottom == BottomStyle.trousers;
+    final hipsMaterial = dress ? 'top' : 'bottom';
+
+    final hips = _joint('hips', holder, 0, 0.72, 0);
+    _part(hips, _ball(), hipsMaterial, scale: Vector3(0.3, 0.2, 0.22));
+    if (dress || bottom == BottomStyle.skirt) {
+      _part(
+        hips,
+        CylinderGeometry(
+          bottomRadius: 0.23,
+          topRadius: 0.15,
+          height: 0.36,
+          radialSegments: 32,
+          bottomCap: false,
+        ),
+        hipsMaterial,
+        y: -0.15,
+      );
     }
-    if (_shape.isEmpty) missing.add('face shapes');
+    final waist = _joint('waist', hips, 0, 0.02, 0);
+    _part(waist, _limb(0.35, 0.135), 'top', y: 0.1, scale: Vector3(1.1, 1, 0.8));
+    final chest = _joint('chest', waist, 0, 0.16, 0);
+    _part(chest, _limb(0.39, 0.145), 'top', y: 0.1, scale: Vector3(1.15, 1, 0.8));
+    final neck = _joint('neck', chest, 0, 0.27, 0);
+    _part(
+      neck,
+      CylinderGeometry(bottomRadius: 0.05, topRadius: 0.045, height: 0.1),
+      'skin',
+      y: 0.03,
+    );
+    final head = _joint('head', neck, 0, 0.07, 0);
+    final skull = _joint('skull', head, 0, _r * 0.95, 0)
+      ..scale = Vector3(1, 1.04, 0.97);
+    _part(skull, SphereGeometry(radius: _r, segments: 40, rings: 24), 'skin');
+    final cap = Node(name: 'face', mesh: Mesh(_faceCap(_r * 1.01), _faceMaterial));
+    skull.add(cap);
+    _part(skull, _ball(), 'skin', y: -0.03, z: -_r * 0.98, scale: Vector3(0.05, 0.045, 0.045));
+    for (final s in [-1.0, 1.0]) {
+      _part(skull, _ball(), 'skin', x: s * _r * 0.97, y: -0.01, z: 0.01, scale: Vector3(0.035, 0.07, 0.055));
+    }
+    _hair(skull);
 
-    final moved = <String>[
-      _b.pelvis, ..._b.spine, _b.neck, _b.head,
-      for (final s in ['L', 'R']) ...[
-        _side(s, 'Clavicle'), _side(s, 'UpperArm'), _side(s, 'Forearm'), _side(s, 'Hand'),
-        _side(s, 'Thigh'), _side(s, 'Calf'), _side(s, 'Foot'),
-        for (final f in _fingers) ...f.map((x) => _side(s, x)),
-      ],
-    ];
-    for (final name in moved) {
-      final b = bone(name);
-      if (b == null) {
-        missing.add(name);
+    for (final s in [1.0, -1.0]) {
+      final side = s > 0 ? 'L' : 'R';
+      final clav = _joint('clav$side', chest, s * 0.05, 0.22, 0);
+      final upper = _joint('upper$side', clav, s * 0.12, 0, 0);
+      _part(upper, _ball(), 'top', scale: Vector3(0.13, 0.13, 0.13));
+      _part(upper, _limb(0.27, 0.05), 'skin', y: -0.135);
+      if (top == TopStyle.longSleeves) {
+        _part(upper, CylinderGeometry(bottomRadius: 0.058, topRadius: 0.064, height: 0.27), 'top', y: -0.125);
       } else {
-        _rest[b] = b.localTransform.clone();
+        _part(upper, CylinderGeometry(bottomRadius: 0.062, topRadius: 0.066, height: 0.13), 'top', y: -0.055);
       }
+      final fore = _joint('fore$side', upper, 0, -0.27, 0);
+      _part(fore, _limb(0.25, 0.043), 'skin', y: -0.12);
+      if (top == TopStyle.longSleeves) {
+        _part(fore, CylinderGeometry(bottomRadius: 0.05, topRadius: 0.057, height: 0.21), 'top', y: -0.095);
+      }
+      final hand = _joint('hand$side', fore, 0, -0.24, 0);
+      _part(hand, _ball(), 'skin', y: -0.045, scale: Vector3(0.042, 0.09, 0.08));
+      const zs = [-0.027, -0.009, 0.009, 0.027];
+      const lengths = [0.042, 0.046, 0.043, 0.035];
+      for (var k = 0; k < 4; k++) {
+        final len = lengths[k];
+        final f1 = _joint('f$side$k', hand, 0, -0.085, zs[k]);
+        _part(f1, _limb(len * 0.55, 0.0105), 'skin', y: -len * 0.275);
+        final f2 = _joint('f$side${k}b', f1, 0, -len * 0.55, 0);
+        _part(f2, _limb(len * 0.5, 0.0095), 'skin', y: -len * 0.25);
+      }
+      final t1 = _joint('t$side', hand, 0, -0.03, -0.035)
+        ..rotation = Quaternion.axisAngle(Vector3(1, 0, 0), 0.9);
+      _thumbRest[t1] = t1.rotation;
+      _part(t1, _limb(0.035, 0.012), 'skin', y: -0.0175);
+      final t2 = _joint('t${side}b', t1, 0, -0.033, 0);
+      _part(t2, _limb(0.03, 0.011), 'skin', y: -0.015);
+
+      final thigh = _joint('thigh$side', hips, s * 0.085, -0.02, 0);
+      _part(thigh, _limb(0.35, 0.068), legsCovered ? 'bottom' : 'skin', y: -0.16);
+      if (!dress && bottom == BottomStyle.shorts) {
+        _part(thigh, CylinderGeometry(bottomRadius: 0.078, topRadius: 0.085, height: 0.17), 'bottom', y: -0.07);
+      }
+      final shin = _joint('shin$side', thigh, 0, -0.32, 0);
+      _part(shin, _limb(0.32, 0.056), legsCovered ? 'bottom' : 'skin', y: -0.15);
+      final foot = _joint('foot$side', shin, 0, -0.3, 0);
+      _part(foot, _ball(), 'shoes', y: -0.035, z: -0.045, scale: Vector3(0.1, 0.075, 0.2));
     }
 
-    // The engine reads her skeleton for the skin while it updates the mesh
-    // node. Acting there lands in the same frame.
-    (skinned ?? model).addComponent(_Actor(this));
-
-    Vector3 at(String name) =>
-        bone(name)?.globalTransform.getTranslation() ?? Vector3.zero();
-    final pelvis = at(_b.pelvis), head = at(_b.head);
-    up = (head - pelvis)..normalize();
-    final across = at(_side('L', 'UpperArm')) - at(_side('R', 'UpperArm'));
-    left = (across - up * across.dot(up))..normalize();
-    var toes = at(_side('L', 'Toe0')) - at(_side('L', 'Foot'));
-    toes = toes - up * toes.dot(up) - left * toes.dot(left);
-    forward = toes..normalize();
-    final footL = at(_side('L', 'Foot')), footR = at(_side('R', 'Foot'));
-    feet = (footL + footR) * 0.5;
-    feet.sub(up * ((feet - (footL.dot(up) < footR.dot(up) ? footL : footR)).dot(up) + 0.075));
-    height = (head - feet).dot(up) + 0.2;
-    _thigh = (at(_side('L', 'Calf')) - at(_side('L', 'Thigh'))).length;
-    _calf = (footL - at(_side('L', 'Calf'))).length;
+    for (final n in _n.values) {
+      _rest[n] = n.localTransform.clone();
+    }
   }
 
-  /// Finger chains, base to tip: thumb, index, middle, ring, little.
-  static const _fingers = [
-    ['Finger0', 'Finger01', 'Finger02'],
-    ['Finger1', 'Finger11', 'Finger12'],
-    ['Finger2', 'Finger21', 'Finger22'],
-    ['Finger3', 'Finger31', 'Finger32'],
-    ['Finger4', 'Finger41', 'Finger42'],
-  ];
+  void _hair(Node skull) {
+    const r = _r;
+    void ball(double size, double x, double y, double z, [String m = 'hair']) =>
+        _part(skull, _ball(20), m, x: x, y: y, z: z, scale: Vector3.all(size * 2));
 
-  /// One frame: put the bones back, then act (in [_Actor], during the
-  /// update, so the skin sees it).
-  void tick(Scene scene, Feeling feeling, double t, double dt) {
+    switch (look.hair) {
+      case HairStyle.wrap:
+        _part(skull, _ball(32), 'top', y: 0.55 * r, z: 0.3 * r, scale: Vector3.all(2.0 * r));
+        ball(0.32 * r, 0.22 * r, 1.2 * r, -0.05 * r, 'top');
+        ball(0.32 * r, -0.22 * r, 1.2 * r, -0.05 * r, 'top');
+        ball(0.24 * r, 0, 1.12 * r, -0.3 * r, 'top');
+        return;
+      case HairStyle.short:
+        _part(skull, _ball(32), 'hair', y: 0.18 * r, z: 0.2 * r, scale: Vector3.all(2.09 * r));
+        return;
+      case HairStyle.puff:
+      case HairStyle.braids:
+      case HairStyle.bun:
+        _part(skull, _ball(32), 'hair', y: 0.2 * r, z: 0.22 * r, scale: Vector3.all(2.12 * r));
+    }
+    switch (look.hair) {
+      case HairStyle.puff:
+        ball(0.62 * r, 0, 0.95 * r, 0.45 * r);
+      case HairStyle.bun:
+        ball(0.42 * r, 0, 1.08 * r, 0.3 * r);
+      case HairStyle.braids:
+        for (final s in [-1.0, 1.0]) {
+          for (var i = 0; i < 8; i++) {
+            ball(0.15 * r, s * 0.62 * r, -0.05 * r - i * 0.17 * r, 0.62 * r + i * 0.02 * r);
+          }
+          ball(0.1 * r, s * 0.62 * r, -1.45 * r, 0.78 * r, 'top');
+        }
+      case HairStyle.short:
+      case HairStyle.wrap:
+        break;
+    }
+  }
+
+  /// The curved cap over the front of her head that carries her face.
+  static MeshGeometry _faceCap(double radius) {
+    final g = GeometryBuilder(deduplicate: false);
+    const cols = 28, rows = 24;
+    const deg = math.pi / 180;
+    final idx = List.generate(rows + 1, (_) => List.filled(cols + 1, 0));
+    for (var j = 0; j <= rows; j++) {
+      final phi = (faceTopDeg + (faceBottomDeg - faceTopDeg) * j / rows) * deg;
+      for (var i = 0; i <= cols; i++) {
+        final theta = (-faceHalfWidthDeg + 2 * faceHalfWidthDeg * i / cols) * deg;
+        final n = Vector3(
+          math.cos(phi) * math.sin(theta),
+          math.sin(phi),
+          -math.cos(phi) * math.cos(theta),
+        );
+        g.normal(n).texCoord(Vector2(i / cols, j / rows));
+        idx[j][i] = g.addVertex(n * radius);
+      }
+    }
+    for (var j = 0; j < rows; j++) {
+      for (var i = 0; i < cols; i++) {
+        final a = idx[j][i], b = idx[j][i + 1];
+        final c = idx[j + 1][i], d = idx[j + 1][i + 1];
+        g.addTriangle(a, b, c);
+        g.addTriangle(b, d, c);
+      }
+    }
+    return g.build();
+  }
+
+  // ----- acting -----
+
+  Node? _get(String name) => _n[name];
+
+  /// One frame: put her joints back to rest, then act.
+  void tick(Feeling feeling, double t, double dt) {
     _t = t;
     for (final e in _rest.entries) {
       e.key.localTransform = e.value.clone();
     }
     _now.approach(act(feeling, t), 1 - math.exp(-dt * 7));
-    scene.update(dt);
+    _apply(_now);
   }
 
   void _apply(Pose p) {
     final unit = height / 5;
-    // Bending the knees lowers her by what the legs lose in height.
-    final drop = (_thigh + _calf) * (1 - math.cos(p.squat));
-    holder.position =
-        up * (p.bounce * unit - drop) + left * (p.sway * unit);
+    const thighLen = 0.32, shinLen = 0.3;
+    final drop = (thighLen + shinLen) * (1 - math.cos(p.squat));
+    holder.position = up * (p.bounce * unit - drop) + left * (p.sway * unit);
 
     final bow = up.cross(forward), side = up.cross(left), spin = forward.cross(left);
 
     for (final s in ['L', 'R']) {
-      final thigh = bone(_side(s, 'Thigh')), calf = bone(_side(s, 'Calf'));
-      final foot = bone(_side(s, 'Foot'));
-      if (p.squat.abs() > 1e-4 && thigh != null && calf != null && foot != null) {
+      final thigh = _get('thigh$s'), shin = _get('shin$s'), foot = _get('foot$s');
+      if (p.squat.abs() > 1e-4 && thigh != null && shin != null && foot != null) {
         _rotate(thigh, bow, p.squat);
-        _rotate(calf, bow, -2 * p.squat);
+        _rotate(shin, bow, -2 * p.squat);
         _rotate(foot, bow, p.squat);
       }
     }
 
-    for (final name in _b.spine) {
-      final b = bone(name);
+    for (final name in ['waist', 'chest']) {
+      final b = _get(name);
       if (b == null) continue;
-      _rotate(b, bow, p.bow / 3);
-      _rotate(b, side, p.lean / 3);
-      _rotate(b, spin, p.twist / 3);
+      _rotate(b, bow, p.bow / 2);
+      _rotate(b, side, p.lean / 2);
+      _rotate(b, spin, p.twist / 2);
     }
 
-    final cl = bone(_side('L', 'Clavicle')), cr = bone(_side('R', 'Clavicle'));
+    final cl = _get('clavL'), cr = _get('clavR');
     if (cl != null) _rotate(cl, left.cross(up), p.shrug);
     if (cr != null) _rotate(cr, (-left).cross(up), p.shrug);
 
     _arm('L', left, p.upperL, p.foreL, p.armL, p.curlL);
     _arm('R', -left, p.upperR, p.foreR, p.armR, p.curlR);
 
-    final neck = bone(_b.neck), head = bone(_b.head);
+    final neck = _get('neck'), head = _get('head');
     for (final (b, share) in [(neck, 0.4), (head, 0.6)]) {
       if (b == null) continue;
       _rotate(b, bow, p.nod * share);
@@ -629,49 +774,19 @@ class AmaniRig {
       _rotate(b, spin, p.turn * share);
     }
 
-    _face(p);
-  }
-
-  void _face(Pose p) {
-    final node = _faceNode;
-    if (node == null) return;
-    final w = List<double>.filled(node.morphTargetCount, 0);
-    void put(String name, double v) {
-      final i = _shape[name];
-      if (i != null) w[i] = (w[i] + v).clamp(0.0, 1.6);
-    }
-
-    p.face.forEach((k, v) => put(k, v * _strength));
     // A blink every few seconds, never quite regular.
     final cycle = 3.6 + 1.4 * math.sin(_t * 0.37);
     final phase = (_t % cycle) / 0.16;
     final blink = blinking && phase < 1 ? math.sin(math.pi * phase) : 0.0;
-    put('EyeBlinkLeft', blink);
-    put('EyeBlinkRight', blink);
-    // Gaze: + to her left, + down.
-    final g = p.gazeSide, d = p.gazeDown;
-    if (g > 0) {
-      put('EyeLookOutLeft', g);
-      put('EyeLookInRight', g);
-    } else {
-      put('EyeLookInLeft', -g);
-      put('EyeLookOutRight', -g);
-    }
-    if (d > 0) {
-      put('EyeLookDownLeft', d);
-      put('EyeLookDownRight', d);
-    } else {
-      put('EyeLookUpLeft', -d);
-      put('EyeLookUpRight', -d);
-    }
-    node.setMorphWeights(w);
+    face.update({
+      ...p.face,
+      'shut': ((p.face['shut'] ?? 0) + blink).clamp(0.0, 1.0),
+    });
   }
 
   void _arm(String s, Vector3 out, Vector3 upper, Vector3 fore, double w, double curl) {
-    final ua = bone(_side(s, 'UpperArm')), fa = bone(_side(s, 'Forearm'));
-    final hand = bone(_side(s, 'Hand'));
-    final middle = bone(_side(s, 'Finger2'));
-    if (ua == null || fa == null || hand == null || middle == null) return;
+    final ua = _get('upper$s'), fa = _get('fore$s'), hand = _get('hand$s');
+    if (ua == null || fa == null || hand == null) return;
     Vector3 world(Vector3 d) => out * d.x + up * d.y + forward * d.z;
     _aim(ua, fa, world(_restUpper), 1);
     _aim(fa, hand, world(_restFore), 1);
@@ -679,35 +794,17 @@ class AmaniRig {
       _aim(ua, fa, world(upper), w);
       _aim(fa, hand, world(fore), w);
     }
-    _curl(s, hand, curl);
-  }
-
-  /// Curls the fingers toward the palm by [c] (1 is a fist).
-  void _curl(String s, Node hand, double c) {
-    Vector3 at(String name) =>
-        bone(_side(s, name))?.globalTransform.getTranslation() ?? Vector3.zero();
-    final h = hand.globalTransform.getTranslation();
-    final along = at('Finger2') - h;
-    final across = at('Finger1') - at('Finger4');
-    if (along.length2 < 1e-12 || across.length2 < 1e-12) return;
-    var palm = along.cross(across)..normalize();
-    // The thumb sits on the palm side.
-    if ((at('Finger01') - h).dot(palm) < 0) palm = -palm;
-    for (var f = 0; f < _fingers.length; f++) {
-      final chain = _fingers[f];
-      final amount = f == 0 ? c * 0.5 : c * 1.25;
-      for (var k = 0; k < chain.length; k++) {
-        final b = bone(_side(s, chain[k]));
-        final next = k + 1 < chain.length ? bone(_side(s, chain[k + 1])) : null;
-        if (b == null) continue;
-        final p0 = b.globalTransform.getTranslation();
-        final dir = next != null
-            ? next.globalTransform.getTranslation() - p0
-            : p0 - (bone(_side(s, chain[k - 1]))?.globalTransform.getTranslation() ?? h);
-        final axis = dir.cross(palm);
-        if (axis.length2 < 1e-12) continue;
-        _turnAbout(b, p0, axis..normalize(), amount * (k == 0 ? 0.8 : 1.0));
-      }
+    // Fingers curl toward the palm, which faces her body.
+    final axis = Vector3(0, 0, s == 'L' ? -1 : 1);
+    for (var k = 0; k < 4; k++) {
+      _get('f$s$k')?.rotation = Quaternion.axisAngle(axis, 0.05 + 1.25 * curl);
+      _get('f$s${k}b')?.rotation = Quaternion.axisAngle(axis, 1.35 * curl);
+    }
+    final thumb = _get('t$s');
+    final rest = thumb == null ? null : _thumbRest[thumb];
+    if (thumb != null && rest != null) {
+      thumb.rotation = rest * Quaternion.axisAngle(axis, 0.5 * curl);
+      _get('t${s}b')?.rotation = Quaternion.axisAngle(axis, 0.6 * curl);
     }
   }
 
@@ -744,14 +841,4 @@ class AmaniRig {
       ..multiply(b.globalTransform.clone());
     b.globalTransform = r;
   }
-}
-
-/// Puts Amani's acting on her bones from inside the engine's update.
-class _Actor extends Component {
-  _Actor(this.rig);
-
-  final AmaniRig rig;
-
-  @override
-  void tick(double deltaSeconds) => rig._apply(rig._now);
 }

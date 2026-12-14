@@ -1,3 +1,0 @@
-amani.glb: "Business_Female_01" from Microsoft Rocketbox avatars (MIT licence),
-github.com/microsoft/Microsoft-Rocketbox. Converted with FBX2glTF; textures
-resized and only the ARKit face shapes kept.
